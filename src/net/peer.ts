@@ -16,9 +16,9 @@ function wrap(c: DataConnection): Link {
 }
 /** Keeps the room reachable: phones drop the line when the app goes to the background. */
 function keep(p: Peer) {
-  const back = () => { if (document.visibilityState === 'visible' && p.disconnected && !p.destroyed) p.reconnect() }
-  p.on('disconnected', () => setTimeout(back, 1000)); document.addEventListener('visibilitychange', back)
-  p.on('close', () => document.removeEventListener('visibilitychange', back))
+  let left = 0; const again = () => { if (!p.destroyed && p.disconnected) { try { p.reconnect() } catch { /* tried again below */ } } }
+  const seen = () => { if (document.visibilityState !== 'visible') { left = Date.now(); return } if (left && Date.now() - left > 1500 && !p.destroyed) { if (!p.disconnected) p.disconnect(); again() } left = 0 }
+  const timer = window.setInterval(() => { if (document.visibilityState === 'visible') again() }, 3000); document.addEventListener('visibilitychange', seen); addEventListener('online', again); p.on('close', () => { clearInterval(timer); document.removeEventListener('visibilitychange', seen); removeEventListener('online', again) })
 }
 export function openRoom(code: string, onLink: (l: Link) => void): Promise<() => void> {
   return new Promise((ok, no) => {
