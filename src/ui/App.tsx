@@ -2,16 +2,20 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { bot } from '../engine/bots'
 import { CONFIG } from '../engine/config'
 import { kindOf } from '../engine/map'
+import type { Board } from '../engine/board'
 import { Match } from '../engine/match'
+import { cleanCode, newCode } from '../net/link'
+import { GuestRoom, HostRoom } from '../net/room'
 import { seeded } from '../engine/rng'
 import type { Clock, Level } from '../engine/types'
 import { BANK } from '../questions/ar'
 import { ar, t, type Key } from '../i18n/ar'
 import { Badge, COLORS, Captain, Drop, Harbor, Icon } from './art'
-import { Human } from './human'
+import { Human, type Req } from './human'
+import { Gate, GuestLobby, HostLobby } from './Friends'
 import { Question } from './Question'
 import { World, type View } from './World'
-import { ChatPanel, useChat } from './Chat'
+import { ChatPanel, useChat, type Talk } from './Chat'
 import { setSound, sfx, wake } from './sound'
 
 const clock: Clock = { now: () => performance.now(), sleep: ms => new Promise(r => setTimeout(r, ms)) }
@@ -45,6 +49,9 @@ export function App() {
   const [save, setSave] = useState(load), [help, setHelp] = useState(false), [ask, setAsk] = useState(false)
   const [, draw] = useReducer((n: number) => n + 1, 0)
   const game = useRef<{ m: Match; h: Human } | null>(null)
+  const room = useRef<{ code: string; host?: HostRoom; guest?: GuestRoom; stop: () => void } | null>(null)
+  const [gate, setGate] = useState<string | null>(() => { const c = cleanCode(location.hash.slice(1)); return c.length === 5 && location.hash.length === 6 ? c : null })
+  const [busy, setBusy] = useState(false), [error, setError] = useState<Key | null>(null)
   const put = (p: Partial<Save>) => setSave(s => ({ ...s, ...p }))
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private mode */ } setSound(!save.muted) }, [save])
   useEffect(() => () => game.current?.m.stop(), [])
@@ -62,16 +69,71 @@ export function App() {
       setSave(s => ({ ...s, games: s.games + 1, wins: s.wins + (place === 0 ? 1 : 0), xp: s.xp + [40, 20, 10, 5][place] + m.state.players[0].correct * 2, seen: m.usedIds().slice(-90) }))
     })
   }
-  const quit = () => { game.current?.m.stop(); game.current = null; setAsk(false); draw() }
-  const g = game.current
+  const dice = () => seeded(crypto.getRandomValues(new Uint32Array(1))[0])
+  const who = () => ({ name: save.name.trim().slice(0, 14) || ar.captains[save.captain], captain: save.captain })
+  const record = (m: Board, me: number, seen?: string[]) => { const place = m.ranking().indexOf(me); setSave(s => ({ ...s, games: s.games + 1, wins: s.wins + (place === 0 ? 1 : 0), xp: s.xp + [40, 20, 10, 5][place] + m.state.players[me].correct * 2, seen: seen ?? s.seen })) }
+  const leaveRoom = (err: Key | null = null) => { room.current?.stop(); room.current = null; setAsk(false); setBusy(false); setError(err); if (location.hash) history.replaceState(null, '', location.pathname + location.search); draw() }
+  const openRoom = async () => {
+    wake(); setBusy(true); setError(null)
+    try {
+      const { openRoom: open } = await import('../net/peer')
+      const host = new HostRoom(who(), BANK, dice(), clock, draw)
+      for (let i = 0; ; i++) {
+        const code = newCode()
+        try { const shut = await open(code, l => host.accept(l)); room.current = { code, host, stop: () => { host.close(); setTimeout(shut, 600) } }; break } catch (e) { if (i > 2 || !(e instanceof Error) || e.message !== 'unavailable-id') throw e }
+      }
+    } catch { setError('netFail') }
+    setBusy(false)
+  }
+  const joinRoom = async (code: string) => {
+    wake(); setBusy(true); setError(null)
+    try {
+      const { dialer } = await import('../net/peer'), d = dialer(code)
+      let key = ''; try { key = sessionStorage.getItem('cok-seat') ?? '' } catch { /* private mode */ }
+      if (key.length < 16) { key = crypto.randomUUID(); try { sessionStorage.setItem('cok-seat', key) } catch { /* private mode */ } }
+      let done = -1
+      const guest: GuestRoom = new GuestRoom(who(), key, d.dial, clock, () => {
+        if (room.current?.guest !== guest) return
+        const st = guest.status
+        if (st === 'full' || st === 'started' || st === 'old' || st === 'closed' || st === 'notfound') { setGate(code); return leaveRoom(({ full: 'errFull', started: 'errStarted', old: 'errOld', closed: 'errClosed', notfound: 'errFind' } as const)[st]) }
+        if (guest.board?.state.phase.k === 'end' && done !== guest.round) { done = guest.round; record(guest.board, guest.me) }
+        draw()
+      })
+      room.current = { code, guest, stop: () => { guest.close(); d.stop() } }; draw()
+    } catch { setError('netFail') }
+    setBusy(false)
+  }
+  const startRoom = () => { const h = room.current?.host; if (!h) return; sfx.bell(); void h.start(ar.captains, save.seen).then(ok => { if (ok && h.board) record(h.board, 0, h.board.usedIds().slice(-90)) }) }
+  const quit = () => { if (room.current) { leaveRoom(); setGate(null) } game.current?.m.stop(); game.current = null; setAsk(false); draw() }
+
+  // A link opened while the game is already running, and keeping the screen on during a room.
+  useEffect(() => { const f = () => { const c = cleanCode(location.hash.slice(1)); if (c.length === 5 && location.hash.length === 6 && !room.current && !game.current) setGate(c) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  const inRoom = !!room.current
+  useEffect(() => {
+    if (!inRoom) return
+    let lock: WakeLockSentinel | null = null
+    const on = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then(l => { lock = l }, () => {}) }
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    on(); document.addEventListener('visibilitychange', on); addEventListener('beforeunload', warn)
+    return () => { document.removeEventListener('visibilitychange', on); removeEventListener('beforeunload', warn); void lock?.release() }
+  }, [inRoom])
+
+  const r = room.current, net = r?.host ?? r?.guest
+  const g: { m: Board; req: Req | null; me: number; skip: () => void; waiting: boolean; talk?: Talk } | null = net
+    ? net.board && { m: net.board, req: net.req, me: net.me, skip: () => net.skip(), waiting: net.waiting, talk: { lines: net.lines, send: x => net.send(x) } }
+    : game.current && { m: game.current.m, req: game.current.h.req, me: 0, skip: () => game.current?.m.skip(), waiting: false }
   return <div className={`app${lay.land ? " land" : ""}${lay.turned ? " turned" : ""}`} style={{ '--w': `${lay.w}px`, '--h': `${lay.h}px` } as React.CSSProperties}>
-    {!g && <Home save={save} put={put} start={() => (save.taught ? start() : setHelp(true))} help={() => setHelp(true)} lay={lay} />}
-    {g && (g.m.state.phase.k === 'end' ? <End m={g.m} again={start} menu={quit} lay={lay} /> : <Table key={g.m.homes.join() + g.m.state.players[0].name} m={g.m} h={g.h} lay={lay} leave={() => setAsk(true)} muted={save.muted} mute={() => put({ muted: !save.muted })} view={save.view} setView={view => put({ view })} quiet={save.quiet} setQuiet={quiet => put({ quiet })} />)}
+    {!g && !r && gate === null && <Home save={save} put={put} start={() => (save.taught ? start() : setHelp(true))} help={() => setHelp(true)} friends={() => { wake(); sfx.tap(); setError(null); setGate('') }} lay={lay} />}
+    {!r && gate !== null && <Gate key={gate} code={gate} busy={busy} error={error} open={openRoom} join={joinRoom} back={() => { leaveRoom(); setGate(null) }} />}
+    {!g && r?.host && <HostLobby room={r.host} code={r.code} go={startRoom} back={() => { leaveRoom(); setGate('') }} />}
+    {!g && r?.guest && <GuestLobby room={r.guest} back={() => { leaveRoom(); setGate('') }} />}
+    {g && (g.m.state.phase.k === 'end' ? <End m={g.m} me={g.me} again={r?.guest ? null : r ? startRoom : start} menu={() => (r ? setAsk(true) : quit())} lay={lay} /> : <Table key={g.m.homes.join() + g.m.state.players[0].name} m={g.m} req={g.req} me={g.me} skip={g.skip} waiting={g.waiting} room={g.talk} lay={lay} leave={() => setAsk(true)} muted={save.muted} mute={() => put({ muted: !save.muted })} view={save.view} setView={view => put({ view })} quiet={save.quiet} setQuiet={quiet => put({ quiet })} />)}
+    {r?.guest?.status === 'lost' && <p className="lost" role="status">{t('lost')}</p>}
     {help && <Dialog title={t('how')} close={() => setHelp(false)}>
       <ol className="how">{(['h1', 'h2', 'h3', 'h4'] as const).map((k, i) => <li key={k}><Icon d={['M3 16q4-5 9 0t9 0M12 4v7M9 8l3 3 3-3', 'M12 3v13M12 4l7 10h-7M4 18h16l-3 3H7Z', 'M5 4v17M5 5h13l-3 4 3 4H5', 'M12 3l2.700 6 6.300.600-4.800 4.200 1.500 6.200L12 16.700 6.300 20l1.500-6.200L3 9.600 9.300 9Z'][i]} /><div><b>{t(k)}</b><p>{t(`${k}t`)}</p></div></li>)}</ol>
       <button className="big" onClick={() => { setHelp(false); if (!save.taught) { put({ taught: true }); start() } }}>{save.taught ? t('gotIt') : t('play')}</button>
     </Dialog>}
-    {ask && <Dialog title={t('leaveAsk')} close={() => setAsk(false)}><p>{t('leaveNote')}</p><div className="two"><button className="big" onClick={() => setAsk(false)}>{t('stay')}</button><button className="ghost" onClick={quit}>{t('leave')}</button></div></Dialog>}
+    {ask && <Dialog title={t('leaveAsk')} close={() => setAsk(false)}><p>{t(r?.host ? 'leaveHost' : r ? 'leaveGuest' : 'leaveNote')}</p><div className="two"><button className="big" onClick={() => setAsk(false)}>{t('stay')}</button><button className="ghost" onClick={quit}>{t('leave')}</button></div></Dialog>}
   </div>
 }
 
@@ -81,7 +143,7 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   return <dialog ref={ref} onClose={close} onClick={e => { if (e.target === ref.current) close() }}><div className="inner"><header><h2>{title}</h2><button className="icon" aria-label={t('close')} onClick={close}><Icon d={X} /></button></header>{children}</div></dialog>
 }
 
-function Home({ save, put, start, help, lay }: { save: Save; lay: Layout; put: (p: Partial<Save>) => void; start: () => void; help: () => void }) {
+function Home({ save, put, start, help, friends, lay }: { save: Save; lay: Layout; friends: () => void; put: (p: Partial<Save>) => void; start: () => void; help: () => void }) {
   return <main className="home">
     <div className="poster"><Harbor c={save.captain} /><h1>{t('title')}</h1><p>{t('tagline')}</p></div>
     <div className="setup">
@@ -91,27 +153,27 @@ function Home({ save, put, start, help, lay }: { save: Save; lay: Layout; put: (
         <fieldset className="seg"><legend>{t('rivals')}</legend>{[1, 2, 3].map(n => <label key={n}><input type="radio" name="riv" checked={save.rivals === n} onChange={() => put({ rivals: n })} /><span>{n}</span></label>)}</fieldset>
         <fieldset className="seg"><legend>{t('level')}</legend>{(['easy', 'medium', 'hard'] as Level[]).map(l => <label key={l}><input type="radio" name="lev" checked={save.level === l} onChange={() => put({ level: l })} /><span>{t(l)}</span></label>)}</fieldset>
       </div>
-      <button className="big" onClick={start}>{t('play')}</button>
+      <div className="two"><button className="big" onClick={start}>{t('playAlone')}</button><button className="big hot" onClick={friends}>{t('friends')}</button></div>
       <div className="foot"><button className="link" onClick={help}>{t('how')}</button><button className="link" onClick={lay.flip}>{t(lay.land ? 'turnTall' : 'turnLand')}</button><span>{t('rank')}: <b>{rankOf(save.xp)}</b></span><span>{t('wins')}: <b>{t('outOf', { n: save.wins, m: save.games })}</b></span></div>
       <small className="draft">{t('draft')}</small>
     </div>
   </main>
 }
 
-function Table({ lay, m, h, leave, muted, mute, view, setView, quiet, setQuiet }: { lay: Layout; m: Match; h: Human; leave: () => void; muted: boolean; mute: () => void; view: View; setView: (v: View) => void; quiet: boolean; setQuiet: (v: boolean) => void }) {
-  const chat = useChat(m), [talk, setTalk] = useState(false), [read, setRead] = useState(0), [bubble, setBubble] = useState<{ from: number; text: string } | null>(null)
+function Table({ lay, m, req, me, skip, waiting, room, leave, muted, mute, view, setView, quiet, setQuiet }: { lay: Layout; m: Board; req: Req | null; me: number; skip: () => void; waiting: boolean; room?: Talk; leave: () => void; muted: boolean; mute: () => void; view: View; setView: (v: View) => void; quiet: boolean; setQuiet: (v: boolean) => void }) {
+  const chat = useChat(m, room), [talk, setTalk] = useState(false), [read, setRead] = useState(0), [bubble, setBubble] = useState<{ from: number; text: string } | null>(null)
   const newest = chat.lines[chat.lines.length - 1]
-  useEffect(() => { if (talk) setRead(newest?.id ?? 0); if (!newest || (quiet && newest.from !== 0)) return; setBubble(newest); const i = setTimeout(() => setBubble(null), 3600); return () => clearTimeout(i) }, [newest?.id, talk])
+  useEffect(() => { if (talk) setRead(newest?.id ?? 0); if (!newest || (quiet && newest.from !== me)) return; setBubble(newest); const i = setTimeout(() => setBubble(null), 3600); return () => clearTimeout(i) }, [newest?.id, talk])
   const unread = !quiet && !talk && !!newest && newest.id > read
   const [sel, setSel] = useState<number | null>(null), [stake, setStake] = useState(1)
-  const s = m.state, ph = s.phase, req = h.req, P = s.players
+  const s = m.state, ph = s.phase, P = s.players
   useEffect(() => { setSel(null); setStake(1) }, [ph.k, s.turn])
   const over = (ph.k === 'mcq' || ph.k === 'est') && !!ph.replies
   useEffect(() => {
     if (ph.k === 'banner') sfx.bell()
     if (ph.k === 'news' && ph.key === 'taken') sfx.sail()
-    if (over && ph.k === 'mcq' && ph.players.includes(0)) (ph.replies![0].value === ph.q.right ? sfx.right : sfx.wrong)()
-    if (over && ph.k === 'est' && ph.players.includes(0)) (ph.order![0] === 0 ? sfx.right : sfx.tap)()
+    if (over && ph.k === 'mcq' && ph.players.includes(me)) (ph.replies![me].value === ph.q.right ? sfx.right : sfx.wrong)()
+    if (over && ph.k === 'est' && ph.players.includes(me)) (ph.order![0] === me ? sfx.right : sfx.tap)()
   }, [ph.k, over])
   const mineClaim = req?.k === 'claim' && ph.k === 'claim', mineTarget = req?.k === 'target' && ph.k === 'target'
   const options = mineClaim || mineTarget ? (ph as { options: number[] }).options : []
@@ -131,33 +193,33 @@ function Table({ lay, m, h, leave, muted, mute, view, setView, quiet, setQuiet }
       <Captain c={p.captain} /><div><b><Badge c={p.captain} /><span>{p.name}</span></b><p><strong key={m.score(p.id)}>{m.score(p.id)}</strong><span className="oil" aria-label={`${t('oil')} ${p.oil}`}><Drop />{p.oil}</span></p></div>
       {bubble?.from === p.id && !talk && <span className="bubble" dir="auto">{bubble.text}</span>}
     </div>)}</div>
-    <div className="water"><World m={m} options={options} chosen={sel} onPick={choose} view={view} setView={setView} turned={lay.turned} /></div>
+    <div className="water"><World m={m} options={options} chosen={sel} onPick={choose} view={view} setView={setView} turned={lay.turned} me={me} /></div>
     <div className={`dock${['claim', 'target', 'news'].includes(ph.k) ? '' : ' idle'}`}>
       {ph.k === 'claim' && !mineClaim && <p>{t('waiting', { p: P[ph.player].name })}</p>}
       {mineClaim && ph.k === 'claim' && <>{chips}<p className="cta">{t('pickIsland')} · {t('left', { n: ph.left })}</p></>}
       {ph.k === 'target' && !mineTarget && <p>{t('targetWait', { p: P[ph.player].name })}</p>}
       {mineTarget && <>{sel === null ? <>{chips}<p className="cta">{t('pickTarget')}</p></> : <><p><b>{ar.islands[sel]}</b> {note}</p>
-        <div className="stake"><span>{t('stake')}</span>{[1, 2, 3].map(n => <button key={n} aria-pressed={stake === n} disabled={n > P[0].oil} onClick={() => { sfx.tap(); setStake(n) }}>{n}<Drop /></button>)}</div></>}
+        <div className="stake"><span>{t('stake')}</span>{[1, 2, 3].map(n => <button key={n} aria-pressed={stake === n} disabled={n > P[me].oil} onClick={() => { sfx.tap(); setStake(n) }}>{n}<Drop /></button>)}</div></>}
         <div className="two">{sel !== null && <button className="big hot" onClick={() => { sfx.sail(); if (req?.k === 'target') req.done({ island: sel, stake }) }}>{t('go')}</button>}<button className="ghost" onClick={() => { if (req?.k === 'target') req.done(null) }}>{t('rest')}</button></div></>}
       {ph.k === 'news' && <p className="news">{t((ph.key === 'rest' ? 'rest_' : ph.key) as Key, vars(ph))}</p>}
     </div>
-    {talk && <ChatPanel m={m} chat={chat} close={() => setTalk(false)} hidden={quiet} setHidden={setQuiet} />}
-    {ph.k === 'banner' && <div className="banner" onClick={() => m.skip()}><div>{ph.step === 'challenge' && <small>{t('night', { n: ph.night + 1, m: CONFIG.nights })}</small>}<h2>{t(ph.step)}</h2><p>{ph.step === 'challenge' && ph.night === CONFIG.nights - 1 ? t('lastNight') : t(`${ph.step}Note`)}</p></div></div>}
-    {(ph.k === 'mcq' || ph.k === 'est') && <Question m={m} ph={ph} req={req} me={0} onNext={() => { sfx.tap(); m.skip() }} />}
+    {talk && <ChatPanel m={m} me={me} bots={!room} chat={chat} close={() => setTalk(false)} hidden={quiet} setHidden={setQuiet} />}
+    {ph.k === 'banner' && <div className="banner" onClick={skip}><div>{ph.step === 'challenge' && <small>{t('night', { n: ph.night + 1, m: CONFIG.nights })}</small>}<h2>{t(ph.step)}</h2><p>{ph.step === 'challenge' && ph.night === CONFIG.nights - 1 ? t('lastNight') : t(`${ph.step}Note`)}</p></div></div>}
+    {(ph.k === 'mcq' || ph.k === 'est') && <Question m={m} ph={ph} req={req} me={me} waiting={waiting} onNext={() => { sfx.tap(); skip() }} />}
   </main>
 }
 
-function End({ m, again, menu, lay }: { m: Match; lay: Layout; again: () => void; menu: () => void }) {
-  const P = m.state.players, order = m.ranking(), win = P[order[0]], me = P[0], best = m.best(0)
+function End({ m, me: my, again, menu }: { m: Board; me: number; lay: Layout; again: (() => void) | null; menu: () => void }) {
+  const P = m.state.players, order = m.ranking(), win = P[order[0]], me = P[my], best = m.best(my)
   const mo = m.state.moments.filter(x => x.island !== null).sort((a, b) => b.swing - a.swing)[0]
-  useEffect(() => { if (win.id === 0) sfx.win(); else sfx.bell() }, [])
+  useEffect(() => { if (win.id === my) sfx.win(); else sfx.bell() }, [])
   return <main className="end">
-    <header style={{ '--c': COLORS[win.captain] } as React.CSSProperties}><Captain c={win.captain} /><h1>{win.id === 0 ? t('winYou') : t('winOther', { p: win.name })}</h1></header>
+    <header style={{ '--c': COLORS[win.captain] } as React.CSSProperties}><Captain c={win.captain} /><h1>{win.id === my ? t('winYou') : t('winOther', { p: win.name })}</h1></header>
     <ol className="ranks">{order.map((id, i) => { const p = P[id], a = m.parts(id); return <li key={id} style={{ '--c': COLORS[p.captain] } as React.CSSProperties}><i>{i + 1}</i><Captain c={p.captain} /><div><b><Badge c={p.captain} />{p.name}</b><small>{Math.round(m.owned(id).length / 33 * 100)}% {t('world')} · {t('lights')} {a.lands} · {t('chain')} {a.chain} · {t('oilPts')} {a.oil}{a.bonus ? ` · ${t('bonus')} ${a.bonus}` : ''}</small></div><strong>{m.score(id)}</strong></li> })}</ol>
     <div className="endmap"><World m={m} options={[]} chosen={null} onPick={() => {}} view="flat" fixed /></div>
     <dl><div><dt>{t('accuracy')}</dt><dd>{t('outOf', { n: me.correct, m: me.asked })}</dd></div><div><dt>{t('bestCat')}</dt><dd>{best ? t(best) : t('noBest')}</dd></div>
       {mo && <div className="wide"><dt>{t('turning')}</dt><dd>{t(mo.key as Key, { p: P[mo.player].name, o: mo.other === null ? '' : P[mo.other].name, i: ar.islands[mo.island!], n: '' })}</dd></div>}</dl>
-    <div className="two stick"><button className="big" onClick={again}>{t('again')}</button><button className="ghost" onClick={menu}>{t('menu')}</button></div>
+    <div className="two stick">{again ? <button className="big" onClick={again}>{t('again')}</button> : <p className="cta">{t('waitHost')}</p>}<button className="ghost" onClick={menu}>{t('menu')}</button></div>
   </main>
 }
 

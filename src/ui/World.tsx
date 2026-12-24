@@ -3,7 +3,7 @@ import { geoCentroid, geoContains, geoDistance, geoGraticule10, geoInterpolate, 
 import type { MultiPolygon } from 'geojson'
 import raw from '../engine/world.json'
 import { ISLANDS, ROUTES, kindOf } from '../engine/map'
-import type { Match } from '../engine/match'
+import type { Board } from '../engine/board'
 import { ar, t } from '../i18n/ar'
 import { COLORS, DEEP, Icon } from './art'
 
@@ -31,10 +31,10 @@ function ship(c: CanvasRenderingContext2D, s: number, x: number, y: number) {
 }
 
 export type View = 'globe' | 'flat'
-export function World({ m, options, chosen, onPick, view, setView, fixed, turned }: { m: Match; options: number[]; chosen: number | null; onPick: (id: number) => void; view: View; setView?: (v: View) => void; fixed?: boolean; turned?: boolean }) {
+export function World({ m, options, chosen, onPick, view, setView, fixed, turned, me = 0 }: { m: Board; options: number[]; chosen: number | null; onPick: (id: number) => void; view: View; setView?: (v: View) => void; fixed?: boolean; turned?: boolean; me?: number }) {
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null)
   const live = useRef({ options, chosen, view, onPick, turned }); live.current = { options, chosen, view, onPick, turned }
-  const cam = useRef({ at: [...ISLANDS[m.state.players[0].home].at] as Spot, to: [...ISLANDS[m.state.players[0].home].at] as Spot, zoom: 1, zoomTo: 1, held: false })
+  const cam = useRef({ at: [...ISLANDS[m.state.players[me].home].at] as Spot, to: [...ISLANDS[m.state.players[me].home].at] as Spot, zoom: 1, zoomTo: 1, held: false })
   const proj = useRef<GeoProjection | null>(null)
   const [, redraw] = useState(0)
   const s = m.state, focusKey = `${chosen}|${options.join()}|${s.last}|${s.turn}|${s.phase.k}|${view}`
@@ -53,7 +53,7 @@ export function World({ m, options, chosen, onPick, view, setView, fixed, turned
     const el = cv.current!, ctx = el.getContext('2d')!, calm = still()
     let W = 0, H = 0, raf = 0, last = 0
     const ships = m.state.players.map(p => ({ from: ISLANDS[p.at].port, to: ISLANDS[p.at].port, t: 1 }))
-    const size = new ResizeObserver(() => { const r = { width: box.current!.clientWidth, height: box.current!.clientHeight }, d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; el.width = W * d; el.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0) })
+    const size = new ResizeObserver(() => { if (!box.current) return; const r = { width: box.current!.clientWidth, height: box.current!.clientHeight }, d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; el.width = W * d; el.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0) })
     size.observe(box.current!)
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame)

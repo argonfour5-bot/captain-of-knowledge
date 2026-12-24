@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { Match } from '../engine/match'
+import type { Board } from '../engine/board'
 import type { Phase } from '../engine/types'
 import { CONFIG } from '../engine/config'
 import { t } from '../i18n/ar'
@@ -16,7 +16,7 @@ export const Arrow = ({ c }: { c: number }) => <g>
 export const ArrowIn = ({ c, i }: { c: number; i: number }) => <svg className="arrowin" style={{ animationDelay: `${i * 0.18}s` }} viewBox="-3 -11 62 22" aria-hidden="true"><Arrow c={c} /></svg>
 
 /** Number answers land on a ship's compass: the closer the guess, the closer the arrow is to the lamp in the middle. */
-export function Dial({ m, ph, fmt }: { m: Match; ph: Extract<Phase, { k: 'est' }>; fmt: (n: number) => string }) {
+export function Dial({ m, ph, fmt }: { m: Board; ph: Extract<Phase, { k: 'est' }>; fmt: (n: number) => string }) {
   const P = m.state.players, ans = ph.q.answer!, shots = ph.order!.filter(p => ph.replies![p].value !== null)
   const far = Math.max(1, ...shots.map(p => Math.abs(ph.replies![p].value! - ans)))
   useEffect(() => { const a = shots.map((_, i) => setTimeout(sfx.arrow, 250 + (shots.length - 1 - i) * 550)); return () => a.forEach(clearTimeout) }, [])

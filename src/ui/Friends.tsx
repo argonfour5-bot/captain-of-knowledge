@@ -1,0 +1,36 @@
+import { useEffect, useState } from 'react'
+import { cleanCode } from '../net/link'
+import type { GuestRoom, HostRoom, SeatInfo } from '../net/room'
+import { t, type Key } from '../i18n/ar'
+import { Badge, Captain, Icon } from './art'
+
+const Seats = ({ seats, size, me }: { seats: SeatInfo[]; size: number; me: number }) => <ul className="seats">
+  {seats.map((s, i) => <li key={i}><Captain c={s.captain} /><b><Badge c={s.captain} />{s.name}{i === me ? ` (${t('you')})` : ''}</b><small>{i === 0 ? t('host') : s.on ? t('here') : t('away')}</small></li>)}
+  {Array.from({ length: Math.max(0, size - seats.length) }, (_, i) => <li key={`e${i}`} className="empty"><i /><b>{t('emptySeat')}</b><small>{t('botSeat')}</small></li>)}
+</ul>
+
+export function Gate({ code, busy, error, open, join, back }: { code: string; busy: boolean; error: Key | null; open: () => void; join: (c: string) => void; back: () => void }) {
+  const [val, setVal] = useState(code)
+  return <main className="room"><header><h1>{t('friends')}</h1><button className="ghost" onClick={back}>{t('menu')}</button></header>
+    {error && <p className="oops" role="alert">{t(error)}</p>}
+    <section><h2>{t('joinTitle')}</h2><form onSubmit={e => { e.preventDefault(); if (val.length === 5) join(val) }}><input id="code" className="code" dir="ltr" value={val} maxLength={8} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABC23" aria-label={t('codeLabel')} onChange={e => setVal(cleanCode(e.target.value))} /><button className="big" disabled={busy || val.length !== 5}>{t('join')}</button></form></section>
+    <section><h2>{t('openTitle')}</h2><p>{t('openNote')}</p><button className="big" disabled={busy} onClick={open}>{busy ? t('connecting') : t('openRoom')}</button></section>
+  </main>
+}
+export function HostLobby({ room, code, go, back }: { room: HostRoom; code: string; go: () => void; back: () => void }) {
+  const [copied, setCopied] = useState(false)
+  const link = `${location.origin}${location.pathname}#${code}`, text = t('invite', { c: code }) + `\n${link}`
+  useEffect(() => { if (!copied) return; const i = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(i) }, [copied])
+  const n = room.seats.length
+  return <main className="room"><header><h1>{t('yourRoom')}</h1><button className="ghost" onClick={back}>{t('closeRoom')}</button></header>
+    <section className="share"><small>{t('codeLabel')}</small><output dir="ltr">{code}</output><div className="two"><a className="big" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">{t('whatsapp')}</a><button className="ghost" onClick={() => { navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {}) }}>{t(copied ? 'copied' : 'copy')}</button></div></section>
+    <Seats seats={room.seats} size={room.size} me={0} />
+    <fieldset className="seg"><legend>{t('howMany')}</legend>{[2, 3, 4].map(k => <label key={k}><input type="radio" name="size" checked={room.size === k} disabled={k < n} onChange={() => room.setSize(k)} /><span>{k}</span></label>)}</fieldset>
+    <button className="big" disabled={n < 2} onClick={go}>{n < 2 ? t('waitFriends') : t('startMatch')}</button><p className="tip"><Icon d="M12 8v5M12 16v.5M12 3a9 9 0 100 18 9 9 0 000-18" />{t('hostTip')}</p>
+  </main>
+}
+export function GuestLobby({ room, back }: { room: GuestRoom; back: () => void }) {
+  return <main className="room"><header><h1>{t('friends')}</h1><button className="ghost" onClick={back}>{t('leave')}</button></header>
+    {room.status === 'joining' ? <p className="cta">{t('connecting')}</p> : <><p className="cta">{t('waitHost')}</p><Seats seats={room.seats} size={room.size} me={room.me} /></>}
+  </main>
+}

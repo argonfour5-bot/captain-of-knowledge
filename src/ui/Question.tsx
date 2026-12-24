@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Match } from '../engine/match'
+import type { Board } from '../engine/board'
 import type { Helper, Phase } from '../engine/types'
 import { CONFIG } from '../engine/config'
 import { ar, t } from '../i18n/ar'
@@ -16,7 +16,7 @@ function Timer({ start, limit, over }: { start: number; limit: number; over: boo
 }
 const nf = (n: number, year: boolean) => (year ? `${n}` : n.toLocaleString('en-US'))
 
-export function Question({ m, ph, req, me, onNext }: { m: Match; ph: Extract<Phase, { k: 'mcq' | 'est' }>; req: Req | null; me: number; onNext: () => void }) {
+export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Extract<Phase, { k: 'mcq' | 'est' }>; req: Req | null; me: number; waiting: boolean; onNext: () => void }) {
   const [val, setVal] = useState(''), [mine, setMine] = useState<number | null>(null)
   useEffect(() => { setVal(''); setMine(null) }, [ph.q.id])
   const P = m.state.players, over = !!ph.replies, q = ph.q
@@ -60,7 +60,7 @@ export function Question({ m, ph, req, me, onNext }: { m: Match; ph: Extract<Pha
     {ph.k === 'est' && over && <Dial m={m} ph={ph} fmt={n => nf(n, year)} />}
 
     {over ? <div className="fact"><p>{ph.k === 'mcq' && ph.players.includes(me) && <b>{ph.replies![me].value === null ? t('late') : ph.replies![me].value === ph.q.right ? t('yes') : t('no')}. </b>}
-      {ph.k === 'mcq' && guess !== undefined && winner.length === 1 && <b>{guess === winner[0] ? t('guessOk') : t('guessNo')}. </b>}{q.fact}</p><button onClick={onNext}>{t('next')}</button></div>
+      {ph.k === 'mcq' && guess !== undefined && winner.length === 1 && <b>{guess === winner[0] ? t('guessOk') : t('guessNo')}. </b>}{q.fact}</p><button disabled={waiting} onClick={onNext}>{t(waiting ? 'waitAll' : 'next')}</button></div>
       : <footer>
         {ctx && tools.map(h => <button key={h} className="tool" disabled={!ctx.can(h)} onClick={() => { sfx.bell(); ctx.use(h) }}><Icon d={HELP_ICON[h]} /><span>{t(h)}<small>{t(`${h}Note`)}</small></span><span className="cost">{CONFIG.helperCost[h]}<Drop /></span></button>)}
         {req?.k === 'guess' && <div className="guess"><p>{t('guess')}</p>{[req.a, req.b].map(p => <button key={p} style={{ borderColor: COLORS[P[p].captain] }} onClick={() => { sfx.tap(); req.done(p) }}><Captain c={P[p].captain} />{P[p].name}</button>)}</div>}
