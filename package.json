@@ -1,7 +1,7 @@
 {
   "name": "captain-of-knowledge",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,7 +15,7 @@
     "@fontsource/cairo": "5.3.1",
     "@fontsource/lalezar": "5.3.1",
     "d3-geo": "3.1.2",
-    "peerjs": "1.5.5",
+    "firebase": "13.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
