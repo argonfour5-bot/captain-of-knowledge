@@ -1,0 +1,191 @@
+import { Board } from '../engine/board'
+import { bot } from '../engine/bots'
+import { CONFIG } from '../engine/config'
+import { Match } from '../engine/match'
+import type { Rng } from '../engine/rng'
+import type { Agent, AskContext, Bank, Clock, Helper, Level, MatchState } from '../engine/types'
+import { clean, type Line } from '../ui/text'
+import { Human, type Req } from '../ui/human'
+import type { Link } from './link'
+
+export const VERSION = 1
+export interface Who { name: string; captain: number }
+export interface SeatInfo extends Who { on: boolean }
+interface Ask { n: number; k: Req['k']; a?: number; b?: number; can?: Record<Helper, boolean> }
+type ToGuest =
+  | { t: 'lobby'; seats: SeatInfo[]; you: number; size: number }
+  | { t: 'state'; match: number; s: MatchState; homes: number[]; you: number; age: number; ask: Ask | null; ready: boolean }
+  | { t: 'chat'; lines: Line[] } | { t: 'no'; why: 'full' | 'started' | 'old' } | { t: 'bye' }
+const isObj = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null
+const int = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
+
+/** The seat of a friend on another phone. If the line drops, a bot plays until he is back. */
+class Remote implements Agent {
+  link: Link | null = null
+  private n = 0
+  private wait: { ask: Ask; ctx?: AskContext; check: (v: unknown) => unknown; done: (v: never) => void; auto: () => Promise<unknown> } | null = null
+  constructor(private auto: Agent, private push: () => void) {}
+  private ask<T>(k: Req['k'], check: (v: unknown) => T | undefined, auto: () => Promise<T>, ctx?: AskContext, ab?: [number, number]): Promise<T> {
+    if (!this.link) return auto()
+    return new Promise<T>(done => { this.wait = { ask: { n: ++this.n, k, a: ab?.[0], b: ab?.[1] }, ctx, check, done, auto }; this.push() })
+  }
+  claim: Agent['claim'] = (s, o) => this.ask('claim', v => (o.includes(v as number) ? (v as number) : undefined), () => this.auto.claim(s, o))
+  answer: Agent['answer'] = (q, c, f) => this.ask('answer', v => (int(v, 0, q.options.length - 1) ? v : undefined), () => this.auto.answer(q, c, f), c)
+  estimate: Agent['estimate'] = (q, c, f) => this.ask('estimate', v => (int(v, 0, 99999999) ? v : undefined), () => this.auto.estimate(q, c, f), c)
+  pickTarget: Agent['pickTarget'] = (s, o) => this.ask('target', v => (v === null ? null : isObj(v) && o.includes(v.island as number) && int(v.stake, 1, 3) ? { island: v.island as number, stake: v.stake } : undefined), () => this.auto.pickTarget(s, o))
+  guess: Agent['guess'] = (s, a, b) => this.ask('guess', v => (v === a || v === b ? (v as number) : undefined), () => this.auto.guess(s, a, b), undefined, [a, b])
+  cancel() { this.wait = null }
+  take(n: unknown, v: unknown) { const w = this.wait; if (!w || w.ask.n !== n) return; const ok = w.check(v); if (ok === undefined) return; this.wait = null; w.done(ok as never); this.push() }
+  use(h: unknown) { if (h === 'spyglass' || h === 'hourglass') this.wait?.ctx?.use(h) }
+  drop() { this.link = null; const w = this.wait; this.wait = null; if (w) void w.auto().then(v => w.done(v as never)) }
+  view(): Ask | null { const w = this.wait; return w && { ...w.ask, can: w.ctx && { spyglass: w.ctx.can('spyglass'), hourglass: w.ctx.can('hourglass') } } }
+}
+interface Friend extends Who { key: string; link: Link | null; seat: Remote; said: number; budget: number; since: number }
+
+/** Runs the room on the phone that opened it. */
+export class HostRoom {
+  readonly me = 0
+  board: Match | null = null
+  human: Human
+  lines: Line[] = []
+  size = 3
+  level: Level = 'medium'
+  private friends: Friend[] = []
+  private ready = new Set<number>()
+  private phase: unknown = null
+  private no = 0
+  private count = 0
+  private said = 0
+  private queued = false
+  constructor(private who: Who, private bank: Bank, private rng: Rng, private clock: Clock, private draw: () => void) { this.human = new Human(() => this.sync()) }
+
+  get seats(): SeatInfo[] { return [{ ...this.who, on: true }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, on: !!f.link }))] }
+  get playing() { return !!this.board && this.board.state.phase.k !== 'end' }
+  get req() { return this.human.req }
+  get waiting() { return this.ready.has(0) }
+  setSize(n: number) { this.size = Math.max(2, Math.min(4, n), this.friends.length + 1); this.lobby() }
+
+  accept(link: Link) {
+    let f: Friend | null = null
+    link.onClose = () => { if (!f || f.link !== link) return; f.link = null; f.seat.drop(); if (!this.board) this.friends = this.friends.filter(x => x !== f); this.lobby(); this.sync() }
+    link.onData = raw => {
+      if (!isObj(raw)) return
+      if (!f) { if (raw.t === 'hello') f = this.hello(link, raw); return }
+      if (f.link !== link) return
+      // A phone sends a few messages a second at most: drop anything beyond that.
+      const now = Date.now(); if (now - f.since > 1000) { f.since = now; f.budget = 15 } if (--f.budget < 0) return
+      if (raw.t === 'act') f.seat.take(raw.n, raw.v)
+      else if (raw.t === 'use') f.seat.use(raw.h)
+      else if (raw.t === 'skip') this.skip(this.friends.indexOf(f) + 1)
+      else if (raw.t === 'say' && typeof raw.text === 'string' && now - f.said > 900) { f.said = now; this.say(this.friends.indexOf(f) + 1, raw.text) }
+    }
+  }
+  private hello(link: Link, h: Record<string, unknown>): Friend | null {
+    const refuse = (why: 'full' | 'started' | 'old') => { link.send({ t: 'no', why } satisfies ToGuest); setTimeout(() => link.close(), 500); return null }
+    if (h.v !== VERSION) return refuse('old')
+    if (typeof h.key !== 'string' || h.key.length < 16 || h.key.length > 64) return null
+    const back = this.friends.find(f => f.key === h.key)
+    if (back) { const old = back.link; back.link = back.seat.link = link; if (old && old !== link) old.close(); this.lobby(); this.tell(back); link.send({ t: 'chat', lines: this.lines } satisfies ToGuest); return back }
+    if (this.playing) return refuse('started')
+    if (this.friends.length >= 3) return refuse('full')
+    const used = this.seats.map(s => s.captain), names = this.seats.map(s => s.name)
+    const want = int(h.captain, 0, 3) ? h.captain : 0, captain = used.includes(want) ? [0, 1, 2, 3].find(c => !used.includes(c))! : want
+    let name = clean(typeof h.name === 'string' ? h.name : '').slice(0, 14) || `#${this.friends.length + 2}`
+    if (names.includes(name)) name = `${name.slice(0, 12)} ${this.friends.length + 2}`
+    const seat = new Remote(bot('medium', this.rng, this.clock), () => this.sync()); seat.link = link
+    const f: Friend = { key: h.key, name, captain, link, seat, said: 0, budget: 15, since: 0 }
+    this.friends.push(f); this.size = Math.max(this.size, this.friends.length + 1); this.lobby(); link.send({ t: 'chat', lines: this.lines } satisfies ToGuest)
+    return f
+  }
+  private lobby() { this.friends.forEach((f, i) => f.link?.send({ t: 'lobby', seats: this.seats, you: i + 1, size: this.size } satisfies ToGuest)); this.draw() }
+
+  start(names: string[], seen: string[] = []): Promise<boolean> {
+    this.board?.stop(); this.friends = this.friends.filter(f => f.link); this.ready.clear(); this.no++
+    const taken = this.seats.map(s => s.captain), spare = [0, 1, 2, 3].filter(c => !taken.includes(c)).slice(0, Math.max(0, this.size - taken.length))
+    const m: Match = new Match([{ ...this.who, bot: false, agent: this.human }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, bot: false, agent: f.seat })), ...spare.map(c => ({ name: names[c], captain: c, bot: true, agent: bot(this.level, this.rng, this.clock) }))],
+      this.bank, this.rng, this.clock, () => { if (this.board === m) this.sync() }, CONFIG, seen)
+    this.board = m; this.lobby()
+    return m.run()
+  }
+  private tell(f: Friend) {
+    const m = this.board; if (!m || !f.link) return
+    const you = this.friends.indexOf(f) + 1, s = m.state, ph = s.phase, best = [...s.moments].filter(x => x.island !== null).sort((a, b) => b.swing - a.swing).slice(0, 1)
+    f.link.send({ t: 'state', match: this.no, s: { ...s, moments: ph.k === 'end' ? best : [] }, homes: m.homes, you, age: 'start' in ph ? Math.round(this.clock.now() - ph.start) : 0, ask: f.seat.view(), ready: this.ready.has(you) } satisfies ToGuest)
+  }
+  /** Sends the table to every phone, at most once per turn of the event loop. */
+  private sync() {
+    if (this.board && this.board.state.phase !== this.phase) { this.phase = this.board.state.phase; this.ready.clear() }
+    this.draw(); if (this.queued) return; this.queued = true
+    queueMicrotask(() => { this.queued = false; this.friends.forEach(f => this.tell(f)) })
+  }
+  /** The next question comes early only when everybody has tapped "next". */
+  skip(seat = 0) {
+    if (!this.board) return
+    this.ready.add(seat)
+    if (this.friends.every((f, i) => !f.link || this.ready.has(i + 1)) && this.ready.has(0)) this.board.skip(); else this.sync()
+  }
+  private say(from: number, raw: string) {
+    const text = clean(raw); if (!text) return false
+    this.lines = [...this.lines.slice(-39), { id: ++this.count, from, text }]
+    this.friends.forEach(f => f.link?.send({ t: 'chat', lines: this.lines } satisfies ToGuest)); this.draw(); return true
+  }
+  send(text: string) { const now = Date.now(); if (now - this.said < 900) return false; this.said = now; return this.say(0, text) }
+  close() { this.board?.stop(); this.friends.forEach(f => { f.link?.send({ t: 'bye' } satisfies ToGuest); const l = f.link; f.link = null; setTimeout(() => l?.close(), 300) }) }
+}
+
+export type GuestStatus = 'joining' | 'lobby' | 'playing' | 'lost' | 'full' | 'started' | 'old' | 'closed' | 'notfound'
+/** A friend's phone: it draws what the room sends and sends back taps. */
+export class GuestRoom {
+  board: Board | null = null
+  req: Req | null = null
+  lines: Line[] = []
+  seats: SeatInfo[] = []
+  size = 3
+  me = 0
+  waiting = false
+  status: GuestStatus = 'joining'
+  private link: Link | null = null
+  private match = -1
+  get round() { return this.match }
+  private asked = -1
+  private said = 0
+  private over = false
+  constructor(private who: Who, private key: string, private dial: () => Promise<Link>, private clock: Clock, private draw: () => void, private retryMs = 2000) { void this.connect(8) }
+
+  private async connect(tries: number) {
+    let why = ''
+    for (let i = 0; i < tries && !this.over; i++) {
+      try {
+        const l = await this.dial(); if (this.over) return l.close()
+        this.link = l; l.onData = d => this.data(d)
+        l.onClose = () => { if (this.link !== l || this.over) return; this.link = null; this.req = null; this.status = 'lost'; this.draw(); void this.connect(25) }
+        l.send({ t: 'hello', v: VERSION, key: this.key, ...this.who }); return
+      } catch (e) { why = e instanceof Error ? e.message : ''; if (this.status === 'joining' && why === 'peer-unavailable' && i >= 2) break }
+      await new Promise(r => setTimeout(r, this.retryMs))
+    }
+    if (!this.over) { this.status = this.status === 'lost' ? 'closed' : 'notfound'; this.draw() }
+  }
+  private data(raw: unknown) {
+    if (!isObj(raw)) return
+    const d = raw as unknown as ToGuest
+    if (d.t === 'lobby') { this.seats = d.seats; this.me = d.you; this.size = d.size; if (!this.board) this.status = 'lobby' }
+    else if (d.t === 'chat') this.lines = d.lines
+    else if (d.t === 'no') { this.status = d.why; this.over = true }
+    else if (d.t === 'bye') { this.status = 'closed'; this.over = true; this.link?.close() }
+    else if (d.t === 'state') {
+      if ('start' in d.s.phase) d.s.phase.start = this.clock.now() - d.age
+      if (!this.board || this.match !== d.match) { this.match = d.match; this.board = new Board(d.s, d.homes); this.asked = -1 } else this.board.state = d.s
+      this.me = d.you; this.waiting = d.ready; this.status = 'playing'; this.question(d.ask)
+    }
+    this.draw()
+  }
+  private question(a: Ask | null) {
+    if (!a || a.n <= this.asked) { this.req = null; return }
+    const done = (v: unknown) => { this.asked = a.n; this.req = null; this.link?.send({ t: 'act', n: a.n, v }); this.draw() }
+    const ctx: AskContext = { limit: () => 0, can: h => !!a.can?.[h], use: h => { this.link?.send({ t: 'use', h }); return true } }
+    this.req = a.k === 'guess' ? { k: 'guess', a: a.a!, b: a.b!, done } : a.k === 'answer' || a.k === 'estimate' ? { k: a.k, ctx, done } : { k: a.k, done } as Req
+  }
+  skip() { if (!this.waiting) { this.waiting = true; this.link?.send({ t: 'skip' }); this.draw() } }
+  send(text: string) { const now = Date.now(); if (!clean(text) || now - this.said < 900) return false; this.said = now; this.link?.send({ t: 'say', text: clean(text) }); return true }
+  close() { this.over = true; this.link?.close() }
+}
