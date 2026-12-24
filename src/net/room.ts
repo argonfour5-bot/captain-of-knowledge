@@ -4,17 +4,18 @@ import { CONFIG } from '../engine/config'
 import { Match } from '../engine/match'
 import type { Rng } from '../engine/rng'
 import type { Agent, AskContext, Bank, Clock, Helper, Level, MatchState } from '../engine/types'
+import { applyRules, live, mask, normalize, type Rule } from '../live'
 import { clean, type Line } from '../ui/text'
 import { Human, type Req } from '../ui/human'
 import type { Link } from './link'
 
-export const VERSION = 1
+export const VERSION = 2
 export interface Who { name: string; captain: number }
 export interface SeatInfo extends Who { on: boolean }
 interface Ask { n: number; k: Req['k']; a?: number; b?: number; can?: Record<Helper, boolean> }
 type ToGuest =
   | { t: 'lobby'; seats: SeatInfo[]; you: number; size: number }
-  | { t: 'state'; match: number; s: MatchState; homes: number[]; you: number; age: number; ask: Ask | null; ready: boolean }
+  | { t: 'state'; match: number; s: MatchState; homes: number[]; you: number; age: number; rules: Record<Rule, number>; ask: Ask | null; ready: boolean }
   | { t: 'chat'; lines: Line[] } | { t: 'no'; why: 'full' | 'started' | 'old' } | { t: 'bye' }
 const isObj = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null
 const int = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
@@ -54,10 +55,11 @@ export class HostRoom {
   private ready = new Set<number>()
   private phase: unknown = null
   private no = 0
+  private rules = live().rules
   private count = 0
   private said = 0
   private queued = false
-  constructor(private who: Who, private bank: Bank, private rng: Rng, private clock: Clock, private draw: () => void) { this.human = new Human(() => this.sync()) }
+  constructor(private who: Who, private bank: () => Bank, private rng: Rng, private clock: Clock, private draw: () => void) { this.human = new Human(() => this.sync()) }
 
   get seats(): SeatInfo[] { return [{ ...this.who, on: true }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, on: !!f.link }))] }
   get playing() { return !!this.board && this.board.state.phase.k !== 'end' }
@@ -100,17 +102,17 @@ export class HostRoom {
   private lobby() { this.friends.forEach((f, i) => f.link?.send({ t: 'lobby', seats: this.seats, you: i + 1, size: this.size } satisfies ToGuest)); this.draw() }
 
   start(names: string[], seen: string[] = []): Promise<boolean> {
-    this.board?.stop(); this.friends = this.friends.filter(f => f.link); this.ready.clear(); this.no++
+    applyRules(); this.rules = live().rules; this.board?.stop(); this.friends = this.friends.filter(f => f.link); this.ready.clear(); this.no++
     const taken = this.seats.map(s => s.captain), spare = [0, 1, 2, 3].filter(c => !taken.includes(c)).slice(0, Math.max(0, this.size - taken.length))
     const m: Match = new Match([{ ...this.who, bot: false, agent: this.human }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, bot: false, agent: f.seat })), ...spare.map(c => ({ name: names[c], captain: c, bot: true, agent: bot(this.level, this.rng, this.clock) }))],
-      this.bank, this.rng, this.clock, () => { if (this.board === m) this.sync() }, CONFIG, seen)
+      this.bank(), this.rng, this.clock, () => { if (this.board === m) this.sync() }, CONFIG, seen)
     this.board = m; this.lobby()
     return m.run()
   }
   private tell(f: Friend) {
     const m = this.board; if (!m || !f.link) return
     const you = this.friends.indexOf(f) + 1, s = m.state, ph = s.phase, best = [...s.moments].filter(x => x.island !== null).sort((a, b) => b.swing - a.swing).slice(0, 1)
-    f.link.send({ t: 'state', match: this.no, s: { ...s, moments: ph.k === 'end' ? best : [] }, homes: m.homes, you, age: 'start' in ph ? Math.round(this.clock.now() - ph.start) : 0, ask: f.seat.view(), ready: this.ready.has(you) } satisfies ToGuest)
+    f.link.send({ t: 'state', match: this.no, s: { ...s, moments: ph.k === 'end' ? best : [] }, homes: m.homes, rules: this.rules, you, age: 'start' in ph ? Math.round(this.clock.now() - ph.start) : 0, ask: f.seat.view(), ready: this.ready.has(you) } satisfies ToGuest)
   }
   /** Sends the table to every phone, at most once per turn of the event loop. */
   private sync() {
@@ -125,7 +127,7 @@ export class HostRoom {
     if (this.friends.every((f, i) => !f.link || this.ready.has(i + 1)) && this.ready.has(0)) this.board.skip(); else this.sync()
   }
   private say(from: number, raw: string) {
-    const text = clean(raw); if (!text) return false
+    const text = mask(clean(raw)); if (!text || !live().features.chat || (!live().features.freeText && !live().lists.phrases.includes(text))) return false
     this.lines = [...this.lines.slice(-39), { id: ++this.count, from, text }]
     this.friends.forEach(f => f.link?.send({ t: 'chat', lines: this.lines } satisfies ToGuest)); this.draw(); return true
   }
@@ -133,7 +135,7 @@ export class HostRoom {
   close() { this.board?.stop(); this.friends.forEach(f => { f.link?.send({ t: 'bye' } satisfies ToGuest); const l = f.link; f.link = null; setTimeout(() => l?.close(), 300) }) }
 }
 
-export type GuestStatus = 'joining' | 'lobby' | 'playing' | 'lost' | 'full' | 'started' | 'old' | 'closed' | 'notfound'
+export type GuestStatus = 'joining' | 'lobby' | 'playing' | 'lost' | 'full' | 'started' | 'old' | 'closed' | 'notfound' | 'blocked'
 /** A friend's phone: it draws what the room sends and sends back taps. */
 export class GuestRoom {
   board: Board | null = null
@@ -153,17 +155,17 @@ export class GuestRoom {
   constructor(private who: Who, private key: string, private dial: () => Promise<Link>, private clock: Clock, private draw: () => void, private retryMs = 2000) { void this.connect(8) }
 
   private async connect(tries: number) {
-    let why = ''
+    let why = '', slow = 0
     for (let i = 0; i < tries && !this.over; i++) {
       try {
         const l = await this.dial(); if (this.over) return l.close()
         this.link = l; l.onData = d => this.data(d)
         l.onClose = () => { if (this.link !== l || this.over) return; this.link = null; this.req = null; this.status = 'lost'; this.draw(); void this.connect(25) }
         l.send({ t: 'hello', v: VERSION, key: this.key, ...this.who }); return
-      } catch (e) { why = e instanceof Error ? e.message : ''; if (this.status === 'joining' && why === 'peer-unavailable' && i >= 2) break }
+      } catch (e) { why = e instanceof Error ? e.message : ''; if (this.status === 'joining' && (why === 'peer-unavailable' ? i >= 3 : why === 'timeout' && ++slow >= 2)) break }
       await new Promise(r => setTimeout(r, this.retryMs))
     }
-    if (!this.over) { this.status = this.status === 'lost' ? 'closed' : 'notfound'; this.draw() }
+    if (!this.over) { this.status = this.status === 'lost' ? 'closed' : why === 'timeout' ? 'blocked' : 'notfound'; this.draw() }
   }
   private data(raw: unknown) {
     if (!isObj(raw)) return
@@ -174,7 +176,7 @@ export class GuestRoom {
     else if (d.t === 'bye') { this.status = 'closed'; this.over = true; this.link?.close() }
     else if (d.t === 'state') {
       if ('start' in d.s.phase) d.s.phase.start = this.clock.now() - d.age
-      if (!this.board || this.match !== d.match) { this.match = d.match; this.board = new Board(d.s, d.homes); this.asked = -1 } else this.board.state = d.s
+      if (!this.board || this.match !== d.match) { this.match = d.match; applyRules(normalize({ rules: d.rules }).rules); this.board = new Board(d.s, d.homes); this.asked = -1 } else this.board.state = d.s
       this.me = d.you; this.waiting = d.ready; this.status = 'playing'; this.question(d.ask)
     }
     this.draw()
