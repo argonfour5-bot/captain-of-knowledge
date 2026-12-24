@@ -13,10 +13,15 @@ async function player(): Promise<string> { await auth.authStateReady(); return (
 
 /** Opens the line to the server only while somebody needs it, and wakes it when the phone comes back to the game. */
 let users = 0
-const awake = () => { if (users && document.visibilityState === 'visible') { goOffline(db); goOnline(db) } }
+// Firebase remembers an interrupted start as "this phone has no quick line" and uses a much slower one from then on.
+// Forgetting that before each start gives the quick line a chance every time. The slow one is still the second try.
+const quick = () => { try { localStorage.removeItem('firebase:previous_websocket_failure') } catch { /* private mode */ } goOnline(db) }
+const up = (ms: number) => new Promise<boolean>(ok => { let off = () => {}; const t = setTimeout(() => { off(); ok(false) }, ms); off = onValue(ref(db, '.info/connected'), s => { if (s.val() === true) { clearTimeout(t); setTimeout(() => off(), 0); ok(true) } }) })
+async function online() { if (await up(9000)) return; goOffline(db); goOnline(db); if (!(await up(20000))) throw new Error('timeout') }
+const awake = () => { if (users && document.visibilityState === 'visible') { goOffline(db); quick() } }
 let hidden = 0
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hidden = Date.now(); else if (Date.now() - hidden > 25000) awake() })
-const hold = () => { if (!users++) goOnline(db); let on = true; return () => { if (on) { on = false; if (!--users) setTimeout(() => { if (!users) goOffline(db) }, 800) } } }
+const hold = () => { if (!users++) quick(); let on = true; return () => { if (on) { on = false; if (!--users) setTimeout(() => { if (!users) goOffline(db) }, 800) } } }
 
 const parse = (v: unknown): unknown => { try { return typeof v === 'string' ? JSON.parse(v) : null } catch { return null } }
 
@@ -37,9 +42,9 @@ function hostLink(c: DatabaseReference): Link & { gone: () => void } {
 const path = (r: DatabaseReference) => decodeURIComponent(new URL(r.toString()).pathname).slice(1)
 
 export async function openRoom(code: string, onLink: (l: Link) => void): Promise<() => void> {
-  const release = hold()
+  const uid = await soon(player(), 60000), release = hold()
   try {
-    const uid = await soon(player(), 15000), room = ref(db, `rooms/${code}`)
+    await online(); const room = ref(db, `rooms/${code}`)
     try { const old = localStorage.getItem('cok-room'); if (old && old !== code) await soon(remove(ref(db, `rooms/${old}`)), 4000).catch(() => {}) } catch { /* private mode */ }
     await soon(set(room, { host: uid, at: serverTimestamp() }).catch(e => { throw new Error(String(e?.code).includes('PERMISSION') ? 'taken' : 'network') }), 15000)
     try { localStorage.setItem('cok-room', code) } catch { /* private mode */ }
@@ -56,8 +61,7 @@ export function dialer(code: string) {
   return {
     stop: () => { last?.close(); setTimeout(() => { release?.(); release = null }, 700) },
     dial: async (): Promise<Link> => {
-      release ??= hold()
-      const uid = await soon(player(), 15000)
+      const uid = await soon(player(), 60000); release ??= hold(); await online()
       if (!(await soon(get(ref(db, `rooms/${code}/host`)), 15000)).exists()) throw new Error('none')
       const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => (n % 36).toString(36)).join(''), base = `rooms/${code}/c/${id}`, me = ref(db, base)
       let n = 0, over = false
@@ -67,8 +71,9 @@ export function dialer(code: string) {
         close: () => { if (!over) { over = true; offs.forEach(f => f()); onDisconnect(me).cancel().catch(() => {}); remove(me).catch(() => {}) } },
         onData: () => {}, onClose: () => {},
       }
-      await soon(onDisconnect(me).remove(), 15000)
+      // First enter, then ask to be removed on a lost line: the rules let a player remove only a line that is already his.
       await soon(set(me, { u: uid }), 15000)
+      await soon(onDisconnect(me).remove(), 15000)
       const got = (s: { val: () => unknown }) => { if (!over) l.onData(parse(s.val())) }
       // The caller sets onData right after this returns, so listening starts one step later.
       setTimeout(() => { if (!over) offs.push(onChildAdded(ref(db, `${base}/down`), got, end), onChildChanged(ref(db, `${base}/down`), got, end), onValue(ref(db, `${base}/u`), s => { if (!s.exists()) end() }, end)) }, 0)
@@ -82,7 +87,7 @@ export type Owner = { ok: boolean; name: string; hasPassword: boolean }
 async function check(u: User | null): Promise<Owner | null> {
   if (!u || u.isAnonymous) return null
   const release = hold()
-  try { return { ok: (await soon(get(ref(db, `admins/${u.uid}`)), 15000)).val() === true, name: u.email ?? '', hasPassword: u.providerData.some(p => p.providerId === 'password') } } finally { release() }
+  try { await online(); return { ok: (await soon(get(ref(db, `admins/${u.uid}`)), 15000)).val() === true, name: u.email ?? '', hasPassword: u.providerData.some(p => p.providerId === 'password') } } finally { release() }
 }
 export const ownerNow = async () => { await auth.authStateReady(); return check(auth.currentUser) }
 export const ownerGoogle = async () => check((await signInWithPopup(auth, new GoogleAuthProvider(), browserPopupRedirectResolver)).user)
@@ -95,5 +100,5 @@ export async function ownerSetPassword(pass: string) {
 }
 export async function publish(v: unknown) {
   const release = hold()
-  try { await soon(set(ref(db, 'config/live'), JSON.stringify(v)), 15000) } finally { release() }
+  try { await online(); await soon(set(ref(db, 'config/live'), JSON.stringify(v)), 15000) } finally { release() }
 }

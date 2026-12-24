@@ -145,6 +145,8 @@ export class GuestRoom {
   size = 3
   me = 0
   waiting = false
+  /** True once the phone is inside the room's line, even if the host has not answered yet. */
+  inside = false
   status: GuestStatus = 'joining'
   private link: Link | null = null
   private match = -1
@@ -159,7 +161,7 @@ export class GuestRoom {
     for (let i = 0; i < tries && !this.over; i++) {
       try {
         const l = await this.dial(); if (this.over) return l.close()
-        this.link = l; l.onData = d => this.data(d)
+        this.link = l; this.inside = true; this.draw(); l.onData = d => this.data(d)
         l.onClose = () => { if (this.link !== l || this.over) return; this.link = null; this.req = null; this.status = 'lost'; this.draw(); void this.connect(25) }
         l.send({ t: 'hello', v: VERSION, key: this.key, ...this.who }); return
       } catch (e) { why = e instanceof Error ? e.message : ''; if (this.status === 'joining' && (why === 'timeout' && ++slow >= 2)) break; if (why === 'none') break }
