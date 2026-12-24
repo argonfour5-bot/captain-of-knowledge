@@ -1,0 +1,1 @@
+{ "appId": "com.captainofknowledge.game", "appName": "قبطان المعرفة", "webDir": "dist", "backgroundColor": "#071A21", "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false } }
