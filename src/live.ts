@@ -1,0 +1,88 @@
+// Everything the owner can change without a new version of the game. Whatever arrives is checked here first,
+// so a wrong value can never break a match.
+import { useSyncExternalStore } from 'react'
+import { CONFIG } from './engine/config'
+import { CATEGORIES, type Bank, type Category, type Choice, type Estimate } from './engine/types'
+import { ar } from './i18n/ar'
+import { BANK } from './questions/ar'
+
+const NAMES = ['tap', 'arrow', 'right', 'wrong', 'tick', 'timeup', 'night', 'bell', 'sail', 'claim', 'taken', 'lost', 'defend', 'helper', 'chat', 'join', 'win', 'lose'] as const
+export type SoundKey = (typeof NAMES)[number]
+/** Match numbers: [default, lowest, highest]. */
+export const RULES = {
+  nights: [4, 1, 8], shareA: [3, 1, 6], shareB: [2, 1, 6], shareC: [1, 1, 6], tideSec: [20, 8, 60], answerSec: [15, 6, 60], targetSec: [25, 10, 60],
+  startOil: [3, 0, 10], maxOil: [8, 3, 20], home: [500, 0, 5000], normal: [100, 0, 2000], reef: [150, 0, 2000], pearl: [200, 0, 2000],
+  chain: [20, 0, 500], oil: [10, 0, 200], held: [50, 0, 1000], homeHit: [100, 0, 1000], lastNight: [100, 0, 1000], spyglass: [2, 0, 8], hourglass: [1, 0, 8], extraSec: [6, 2, 20],
+} as const
+export type Rule = keyof typeof RULES
+export const FEATURES = ['chat', 'freeText', 'friends', 'vibration'] as const
+export const LISTS = ['phrases', 'botHello', 'botReply', 'botGood', 'botBad', 'blocked'] as const
+export type ListName = (typeof LISTS)[number]
+
+export interface Live {
+  notice: string
+  lists: Record<ListName, string[]>
+  sound: { master: number; music: boolean; musicVol: number; style: 'soft' | 'clear' | 'arcade'; each: Record<SoundKey, { on: boolean; vol: number; pitch: number }> }
+  rules: Record<Rule, number>
+  features: Record<(typeof FEATURES)[number], boolean>
+  hidden: string[]
+  extra: (Choice | Estimate)[]
+}
+const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+const num = (v: unknown, def: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : def)
+const bool = (v: unknown, def: boolean) => (typeof v === 'boolean' ? v : def)
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '')
+const list = (v: unknown, def: string[], max: number, count: number) => (Array.isArray(v) ? [...new Set(v.map(x => text(x, max)).filter(Boolean))].slice(0, count) : def)
+
+export function question(v: unknown): Choice | Estimate | null {
+  const q = obj(v), id = text(q.id, 40), body = text(q.text, 160), cat = q.cat as Category
+  if (!/^x-[a-z0-9-]+$/.test(id) || body.length < 5 || !CATEGORIES.includes(cat)) return null
+  const base = { id, cat, text: body, diff: num(q.diff, 2, 1, 5), fact: text(q.fact, 160) }
+  if (q.type === 'mcq') { const right = text(q.right, 40), wrong = list(q.wrong, [], 40, 3).filter(w => w !== right); return right && wrong.length === 3 ? { type: 'mcq', ...base, right, wrong } : null }
+  if (q.type === 'est' && typeof q.answer === 'number' && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 1e8) return { type: 'est', ...base, answer: q.answer, unit: text(q.unit, 16), spread: num(q.spread, Math.max(1, Math.round(q.answer * 0.15)), 1, 1e7) }
+  return null
+}
+export function normalize(raw: unknown): Live {
+  const r = obj(raw), l = obj(r.lists), s = obj(r.sound), e = obj(s.each), b = obj(r.rules), f = obj(r.features)
+  const def: Record<ListName, string[]> = { phrases: ar.phrases, botHello: ar.botHello, botReply: ar.botReply, botGood: ar.botGood, botBad: ar.botBad, blocked: [] }
+  const rules = Object.fromEntries(Object.entries(RULES).map(([k, [d, lo, hi]]) => [k, num(b[k], d, lo, hi)])) as Record<Rule, number>
+  rules.startOil = Math.min(rules.startOil, rules.maxOil)
+  const lists = Object.fromEntries(LISTS.map(k => { const got = list(l[k], def[k], k === 'blocked' ? 30 : 60, k === 'blocked' ? 300 : 40); return [k, got.length || k === 'blocked' ? got : def[k]] })) as Record<ListName, string[]>
+  const extra = (Array.isArray(r.extra) ? r.extra : []).slice(0, 1500).map(question).filter((q): q is Choice | Estimate => !!q)
+  return {
+    notice: text(r.notice, 140), lists, rules,
+    sound: {
+      master: num(s.master, 100, 0, 150), music: bool(s.music, true), musicVol: num(s.musicVol, 40, 0, 100), style: s.style === 'clear' || s.style === 'arcade' ? s.style : 'soft',
+      each: Object.fromEntries(NAMES.map(n => { const x = obj(e[n]); return [n, { on: bool(x.on, true), vol: num(x.vol, 100, 0, 200), pitch: num(x.pitch, 100, 50, 200) }] })) as Live['sound']['each'],
+    },
+    features: Object.fromEntries(FEATURES.map(k => [k, bool(f[k], true)])) as Live['features'],
+    hidden: list(r.hidden, [], 40, 2000), extra: extra.filter((q, i) => extra.findIndex(x => x.id === q.id) === i),
+  }
+}
+
+let now = normalize({})
+const subs = new Set<() => void>()
+export const live = () => now
+export function setLive(raw: unknown) { now = normalize(raw); subs.forEach(f => f()) }
+const watch = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
+export const useLive = () => useSyncExternalStore(watch, live)
+
+/** Puts the owner's numbers in the rules. Called when a match starts, never in the middle of one. */
+export function applyRules(r: Record<Rule, number> = now.rules) {
+  Object.assign(CONFIG, {
+    nights: r.nights, shares: { 2: [r.shareA, r.shareB], 3: [r.shareA, r.shareB, r.shareC], 4: [r.shareA, r.shareB, r.shareC, r.shareC] },
+    tideMs: r.tideSec * 1000, answerMs: r.answerSec * 1000, tiebreakMs: r.answerSec * 1000, targetMs: r.targetSec * 1000, startOil: r.startOil, maxOil: r.maxOil, hourglassMs: r.extraSec * 1000,
+    points: { home: r.home, normal: r.normal, reef: r.reef, pearl: r.pearl, chain: r.chain, oil: r.oil, held: r.held, homeHit: r.homeHit, lastNight: r.lastNight }, helperCost: { spyglass: r.spyglass, hourglass: r.hourglass },
+  })
+}
+/** The question bank after the owner's changes. If too much is hidden, the full bank is used, so a match can always be played. */
+export function bank(): Bank {
+  const off = new Set(now.hidden), all = [...BANK.mcq, ...BANK.est, ...now.extra].filter(q => !off.has(q.id))
+  const mcq = all.filter((q): q is Choice => q.type === 'mcq'), est = all.filter((q): q is Estimate => q.type === 'est')
+  return { mcq: mcq.length >= 20 && mcq.filter(q => q.diff >= CONFIG.reefMinDiff).length >= 5 ? mcq : BANK.mcq, est: est.length >= 10 ? est : BANK.est }
+}
+/** Replaces the owner's blocked words with dots. */
+export function mask(s: string) {
+  for (const w of now.lists.blocked) if (w.length > 1) s = s.split(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')).join('•••')
+  return s
+}
