@@ -1,0 +1,38 @@
+name: Android app
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: android, cancel-in-progress: true }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Signing key
+        env: { KEYSTORE_BASE64: '${{ secrets.KEYSTORE_BASE64 }}' }
+        run: if [ -n "$KEYSTORE_BASE64" ]; then echo "$KEYSTORE_BASE64" | base64 -d > captain.keystore; fi
+      - run: npx cap add android
+      - run: node tools/android-setup.mjs
+        env: { BUILD_NUMBER: '${{ github.run_number }}' }
+      - run: npx cap sync android
+      - name: Build
+        working-directory: android
+        env: { KEYSTORE_PASSWORD: '${{ secrets.KEYSTORE_PASSWORD }}' }
+        run: |
+          chmod +x gradlew
+          mkdir -p ../out
+          if [ -f ../captain.keystore ]; then ./gradlew assembleRelease --no-daemon && cp app/build/outputs/apk/release/app-release.apk ../out/captain-of-knowledge.apk
+          else ./gradlew assembleDebug --no-daemon && cp app/build/outputs/apk/debug/app-debug.apk ../out/captain-of-knowledge.apk; fi
+      - name: Download link
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --title "Captain of Knowledge for Android" --notes "Test version for Android phones." --target main
+          gh release upload android out/captain-of-knowledge.apk --clobber
