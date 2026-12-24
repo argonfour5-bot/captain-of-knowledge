@@ -15,17 +15,30 @@ import { Gate, GuestLobby, HostLobby } from './Friends'
 import { Question } from './Question'
 import { World, type View } from './World'
 import { ChatPanel, useChat, type Talk } from './Chat'
-import { buzz, play, setSound, wake } from './sound'
+import { buzz, play, refreshSea, setSound, wake } from './sound'
 import { applyRules, bank, setLive, useLive, type Live } from '../live'
 import { onBack } from './native'
 import { Owner } from './Owner'
+import { OwnerGate } from './OwnerGate'
+import { FIREBASE } from '../net/project'
 
 const clock: Clock = { now: () => performance.now(), sleep: ms => new Promise(r => setTimeout(r, ms)) }
 /** Only for the private preview. In the real game the panel opens after the owner signs in, and the server checks him again. */
 const OWNER_PREVIEW = import.meta.env.VITE_OWNER_PREVIEW === '1'
 const saveLive = async (v: Live) => { try { localStorage.setItem('cok-live', JSON.stringify(v)) } catch { /* private mode */ } }
 if (OWNER_PREVIEW) { try { setLive(JSON.parse(localStorage.getItem('cok-live') ?? '{}')) } catch { /* start fresh */ } }
-interface Save { name: string; captain: number; level: Level; rivals: number; games: number; wins: number; xp: number; muted: boolean; music: boolean; seen: string[]; taught: boolean; view: View; quiet: boolean }
+/** The owner's published settings. One small public read, with no open line, so it costs almost nothing. */
+const LIVE_COPY = 'cok-live-copy'
+if (!OWNER_PREVIEW) { try { setLive(JSON.parse(localStorage.getItem(LIVE_COPY) ?? '{}')) } catch { /* use the defaults */ } }
+let lastLive = ''
+async function pullLive() {
+  try {
+    const r = await fetch(`${FIREBASE.databaseURL}/config/live.json`, { cache: 'no-store', credentials: 'omit' }); if (!r.ok) return
+    const raw: unknown = await r.json(), s = typeof raw === 'string' ? raw : '{}'; if (s === lastLive) return
+    setLive(JSON.parse(s)); lastLive = s; refreshSea(); localStorage.setItem(LIVE_COPY, s)
+  } catch { /* offline: the last copy is used */ }
+}
+interface Save { name: string; captain: number; level: Level; rivals: number; games: number; wins: number; xp: number; muted: boolean; music: boolean; owner?: boolean; seen: string[]; taught: boolean; view: View; quiet: boolean }
 const FRESH: Save = { name: '', captain: 0, level: 'easy', rivals: 2, games: 0, wins: 0, xp: 0, muted: false, music: true, seen: [], taught: false, view: 'globe', quiet: false }
 const KEY = 'captain-of-knowledge'
 const load = (): Save => { try { return { ...FRESH, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return FRESH } }
@@ -82,11 +95,11 @@ export function App() {
   const openRoom = async () => {
     wake(); setBusy(true); setError(null)
     try {
-      const { openRoom: open } = await import('../net/peer')
+      const { openRoom: open } = await import('../net/fire')
       const host = new HostRoom(who(), bank, dice(), clock, draw)
       for (let i = 0; ; i++) {
         const code = newCode()
-        try { const shut = await open(code, l => host.accept(l)); room.current = { code, host, stop: () => { host.close(); setTimeout(shut, 600) } }; break } catch (e) { if (i > 2 || !(e instanceof Error) || e.message !== 'unavailable-id') throw e }
+        try { const shut = await open(code, l => host.accept(l)); room.current = { code, host, stop: () => { host.close(); setTimeout(shut, 600) } }; break } catch (e) { if (i > 2 || !(e instanceof Error) || e.message !== 'taken') throw e }
       }
     } catch { setError('netFail') }
     setBusy(false)
@@ -94,7 +107,7 @@ export function App() {
   const joinRoom = async (code: string) => {
     wake(); setBusy(true); setError(null)
     try {
-      const { dialer } = await import('../net/peer'), d = dialer(code)
+      const { dialer } = await import('../net/fire'), d = dialer(code)
       let key = ''; try { key = sessionStorage.getItem('cok-seat') ?? '' } catch { /* private mode */ }
       if (key.length < 16) { key = crypto.randomUUID(); try { sessionStorage.setItem('cok-seat', key) } catch { /* private mode */ } }
       let done = -1
@@ -129,13 +142,20 @@ export function App() {
   useEffect(() => onBack(() => step.current()), [])
   const heads = room.current?.host?.seats.length ?? 0
   useEffect(() => { if (heads > 1) { play('join'); buzz(40) } }, [heads])
+  const idle = !panel
+  useEffect(() => {
+    if (OWNER_PREVIEW || !idle) return
+    const f = () => { if (document.visibilityState === 'visible') void pullLive() }
+    f(); const i = setInterval(f, 60000); document.addEventListener('visibilitychange', f); return () => { clearInterval(i); document.removeEventListener('visibilitychange', f) }
+  }, [idle])
   const r = room.current, net = r?.host ?? r?.guest
   const g: { m: Board; req: Req | null; me: number; skip: () => void; waiting: boolean; talk?: Talk } | null = net
     ? net.board && { m: net.board, req: net.req, me: net.me, skip: () => net.skip(), waiting: net.waiting, talk: { lines: net.lines, send: x => net.send(x) } }
     : game.current && { m: game.current.m, req: game.current.h.req, me: 0, skip: () => game.current?.m.skip(), waiting: false }
   return <div className={`app${lay.land ? " land" : ""}${lay.turned ? " turned" : ""}`} style={{ '--w': `${lay.w}px`, '--h': `${lay.h}px` } as React.CSSProperties}>
     {OWNER_PREVIEW && panel && <Owner local={OWNER_PREVIEW} save={saveLive} back={() => setPanel(false)} />}
-    {!panel && !g && !r && gate === null && <Home save={save} put={put} start={() => (save.taught ? start() : setHelp(true))} help={() => setHelp(true)} friends={() => { wake(); play('tap'); setError(null); setGate('') }} lay={lay} owner={OWNER_PREVIEW ? () => setPanel(true) : undefined} />}
+    {!OWNER_PREVIEW && panel && <OwnerGate known={() => put({ owner: true })} back={() => { lastLive = ''; setPanel(false) }} />}
+    {!panel && !g && !r && gate === null && <Home save={save} put={put} start={() => (save.taught ? start() : setHelp(true))} help={() => setHelp(true)} friends={() => { wake(); play('tap'); setError(null); setGate('') }} lay={lay} owner={OWNER_PREVIEW || save.owner ? () => setPanel(true) : undefined} secret={() => setPanel(true)} />}
     {!r && gate !== null && <Gate key={gate} code={gate} busy={busy} error={error} open={openRoom} join={joinRoom} back={() => { leaveRoom(); setGate(null) }} />}
     {!g && r?.host && <HostLobby room={r.host} code={r.code} go={startRoom} back={() => { leaveRoom(); setGate('') }} />}
     {!g && r?.guest && <GuestLobby room={r.guest} back={() => { leaveRoom(); setGate('') }} />}
@@ -155,10 +175,11 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   return <dialog ref={ref} onClose={close} onClick={e => { if (e.target === ref.current) close() }}><div className="inner"><header><h2>{title}</h2><button className="icon" aria-label={t('close')} onClick={close}><Icon d={X} /></button></header>{children}</div></dialog>
 }
 
-function Home({ save, put, start, help, friends, lay, owner }: { save: Save; lay: Layout; friends: () => void; owner?: () => void; put: (p: Partial<Save>) => void; start: () => void; help: () => void }) {
-  const set = useLive()
+function Home({ save, put, start, help, friends, lay, owner, secret }: { secret: () => void; save: Save; lay: Layout; friends: () => void; owner?: () => void; put: (p: Partial<Save>) => void; start: () => void; help: () => void }) {
+  const set = useLive(), taps = useRef<number[]>([])
+  const tap = () => { const n = Date.now(); taps.current = [...taps.current.filter(x => n - x < 3000), n]; if (taps.current.length >= 5) { taps.current = []; secret() } }
   return <main className="home">
-    <div className="poster"><Harbor c={save.captain} /><h1>{t('title')}</h1><p>{t('tagline')}</p></div>
+    <div className="poster"><Harbor c={save.captain} /><h1 onClick={tap}>{t('title')}</h1><p>{t('tagline')}</p></div>
     <div className="setup">
       {set.notice && <p className="notice">{set.notice}</p>}
       <fieldset className="crew"><legend>{t('captain')}</legend>{ar.captains.map((n, c) => <label key={c}><input type="radio" name="cap" id={`cap${c}`} checked={save.captain === c} onChange={() => { wake(); play('tap'); put({ captain: c }) }} /><span style={{ '--c': COLORS[c] } as React.CSSProperties}><Captain c={c} /><b><Badge c={c} />{n}</b></span></label>)}</fieldset>

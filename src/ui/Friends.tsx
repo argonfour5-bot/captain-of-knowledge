@@ -31,7 +31,9 @@ export function HostLobby({ room, code, go, back }: { room: HostRoom; code: stri
   </main>
 }
 export function GuestLobby({ room, back }: { room: GuestRoom; back: () => void }) {
+  const joining = room.status === 'joining', [slow, setSlow] = useState(false)
+  useEffect(() => { setSlow(false); if (!joining) return; const i = setTimeout(() => setSlow(true), 7000); return () => clearTimeout(i) }, [joining])
   return <main className="room"><header><h1>{t('friends')}</h1><button className="ghost" onClick={back}>{t('leave')}</button></header>
-    {room.status === 'joining' ? <p className="cta">{t('connecting')}</p> : <><p className="cta">{t('waitHost')}</p><Seats seats={room.seats} size={room.size} me={room.me} /></>}
+    {joining ? <p className="cta" role="status">{t(slow ? 'hostAway' : 'connecting')}</p> : <><p className="cta">{t('waitHost')}</p><Seats seats={room.seats} size={room.size} me={room.me} /></>}
   </main>
 }

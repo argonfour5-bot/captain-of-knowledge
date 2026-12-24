@@ -10,7 +10,7 @@ const TABS = ['notes', 'sounds', 'rules', 'questions', 'switches'] as const
 const same = (a: Live, b: Live) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The owner's control panel. `save` is where the changes go; the server decides again who may write there. */
-export function Owner({ save, back, local }: { save: (v: Live) => Promise<void>; back: () => void; local: boolean }) {
+export function Owner({ save, back, local, extra }: { extra?: React.ReactNode; save: (v: Live) => Promise<void>; back: () => void; local: boolean }) {
   const live = useLive(), [saved, setSaved] = useState(live), [before, setBefore] = useState<Live | null>(null)
   const [tab, setTab] = useState<(typeof TABS)[number]>('notes'), [msg, setMsg] = useState<Key | null>(null), [busy, setBusy] = useState(false)
   const put = (p: Partial<Live>) => { setMsg(null); setLive({ ...live, ...p }); refreshSea() }
@@ -23,7 +23,7 @@ export function Owner({ save, back, local }: { save: (v: Live) => Promise<void>;
     {tab === 'sounds' && <Sounds live={live} put={put} />}
     {tab === 'rules' && <section><p className="hint">{t('rulesHint')}</p>{(Object.keys(RULES) as Rule[]).map(k => <Range key={k} label={t(`r_${k}` as Key)} value={live.rules[k]} lo={RULES[k][1]} hi={RULES[k][2]} def={RULES[k][0]} set={v => put({ rules: { ...live.rules, [k]: v } })} />)}</section>}
     {tab === 'questions' && <Questions live={live} put={put} />}
-    {tab === 'switches' && <section>{FEATURES.map(k => <Switch key={k} label={t(`f_${k}` as Key)} on={live.features[k]} set={v => put({ features: { ...live.features, [k]: v } })} />)}</section>}
+    {tab === 'switches' && <section>{FEATURES.map(k => <Switch key={k} label={t(`f_${k}` as Key)} on={live.features[k]} set={v => put({ features: { ...live.features, [k]: v } })} />)}{extra}</section>}
     <footer>
       {msg && <p role="status">{t(msg)}</p>}
       <div className="two"><button className="big" disabled={!dirty || busy} onClick={() => publish(normalize(live))}>{t(busy ? 'saving' : local ? 'publishHere' : 'publish')}</button>
