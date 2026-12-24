@@ -1,15 +1,14 @@
+import { Board } from './board'
 import { CONFIG, type Config } from './config'
-import { HOMES, NEXT, kindOf, lightsOf } from './map'
+import { HOMES, NEXT, kindOf } from './map'
 import { pick, shuffle, type Rng } from './rng'
-import { type Agent, type AskContext, type AskedChoice, type AskedEstimate, type Bank, type Category, type Choice, type Clock, type Estimate, type Helper, type MatchState, type Phase, type Player, type Reply } from './types'
+import { type Agent, type AskContext, type AskedChoice, type AskedEstimate, type Bank, type Category, type Choice, type Clock, type Estimate, type Helper, type Phase, type Player, type Reply } from './types'
 
 export interface Seat { name: string; captain: number; bot: boolean; agent: Agent }
 class Stopped extends Error {}
 
 /** Runs one match. It owns questions, time and score, so the same class can run on a server. */
-export class Match {
-  state: MatchState
-  readonly homes: number[]
+export class Match extends Board {
   private agents: Agent[]
   private used = new Set<string>()
   private stopped = false
@@ -19,42 +18,20 @@ export class Match {
   private silent = new Set<number>()
 
   constructor(seats: Seat[], private bank: Bank, private rng: Rng, private clock: Clock, private changed: () => void = () => {}, private cfg: Config = CONFIG, seen: string[] = []) {
-    this.homes = shuffle(rng, HOMES[seats.length])
+    const homes = shuffle(rng, HOMES[seats.length])
+    super({
+      stage: 'deal', night: 0, turn: null, phase: { k: 'idle' }, moments: [], last: null,
+      islands: NEXT.map((_, id) => ({ owner: homes.includes(id) ? homes.indexOf(id) : null, fog: false })),
+      players: seats.map((s, id): Player => ({ id, name: s.name, captain: s.captain, bot: s.bot, oil: cfg.startOil, bonus: 0, correct: 0, asked: 0, ms: 0, dimmed: false, helpers: [], at: homes[id], home: homes[id], byCat: {} })),
+    }, homes)
     this.agents = seats.map(s => s.agent)
     seen.forEach(id => this.used.add(id))
-    this.state = {
-      stage: 'deal', night: 0, turn: null, phase: { k: 'idle' }, moments: [], last: null,
-      islands: NEXT.map((_, id) => ({ owner: this.homes.includes(id) ? this.homes.indexOf(id) : null, fog: false })),
-      players: seats.map((s, id): Player => ({ id, name: s.name, captain: s.captain, bot: s.bot, oil: cfg.startOil, bonus: 0, correct: 0, asked: 0, ms: 0, dimmed: false, helpers: [], at: this.homes[id], home: this.homes[id], byCat: {} })),
-    }
   }
 
   stop() { this.stopped = true; this.agents.forEach(a => a.cancel()); this.wake?.() }
   skip() { this.wake?.() }
   /** Question ids already used, oldest first, so the next match can avoid them. */
   usedIds() { return [...this.used] }
-
-  owned(p: number) { return this.state.islands.flatMap((s, id) => (s.owner === p ? [id] : [])) }
-  chain(p: number): number[] {
-    const mine = new Set(this.owned(p)); let best: number[] = []
-    while (mine.size) {
-      const start = [...mine][0], group = [start]; mine.delete(start)
-      for (let i = 0; i < group.length; i++) for (const n of NEXT[group[i]]) if (mine.delete(n)) group.push(n)
-      if (group.length > best.length) best = group
-    }
-    return best
-  }
-  parts(p: number) {
-    const pl = this.state.players[p]
-    return { lands: this.owned(p).reduce((n, id) => n + lightsOf(id, this.homes), 0), chain: this.chain(p).length * this.cfg.points.chain, oil: pl.oil * this.cfg.points.oil, bonus: pl.bonus }
-  }
-  score(p: number) { const s = this.parts(p); return s.lands + s.chain + s.oil + s.bonus }
-  ranking() {
-    return this.state.players.map(p => p.id).sort((a, b) => {
-      const A = this.state.players[a], B = this.state.players[b]
-      return this.score(b) - this.score(a) || B.correct - A.correct || A.ms / Math.max(1, A.asked) - B.ms / Math.max(1, B.asked)
-    })
-  }
 
   async run(): Promise<boolean> {
     try {
@@ -231,10 +208,5 @@ export class Match {
     if (kind === 'home') return this.news('homeDraw', p, d, island)
     s.fog = true
     return this.news('drawn', p, d, island)
-  }
-  best(p: number): Category | null {
-    const all = Object.entries(this.state.players[p].byCat) as [Category, [number, number]][]
-    const top = all.filter(([, v]) => v[0] > 0).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1] || b[1][0] - a[1][0])[0]
-    return top ? top[0] : null
   }
 }
