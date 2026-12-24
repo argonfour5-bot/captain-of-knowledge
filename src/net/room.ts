@@ -162,10 +162,10 @@ export class GuestRoom {
         this.link = l; l.onData = d => this.data(d)
         l.onClose = () => { if (this.link !== l || this.over) return; this.link = null; this.req = null; this.status = 'lost'; this.draw(); void this.connect(25) }
         l.send({ t: 'hello', v: VERSION, key: this.key, ...this.who }); return
-      } catch (e) { why = e instanceof Error ? e.message : ''; if (this.status === 'joining' && (why === 'peer-unavailable' ? i >= 3 : why === 'timeout' && ++slow >= 2)) break }
+      } catch (e) { why = e instanceof Error ? e.message : ''; if (this.status === 'joining' && (why === 'timeout' && ++slow >= 2)) break; if (why === 'none') break }
       await new Promise(r => setTimeout(r, this.retryMs))
     }
-    if (!this.over) { this.status = this.status === 'lost' ? 'closed' : why === 'timeout' ? 'blocked' : 'notfound'; this.draw() }
+    if (!this.over) { this.status = this.status === 'lost' ? 'closed' : why === 'none' ? 'notfound' : 'blocked'; this.draw() }
   }
   private data(raw: unknown) {
     if (!isObj(raw)) return
