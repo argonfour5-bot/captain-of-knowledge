@@ -3,6 +3,7 @@ import { cleanCode } from '../net/link'
 import type { GuestRoom, HostRoom, SeatInfo } from '../net/room'
 import { t, type Key } from '../i18n/ar'
 import { Badge, Captain, Icon } from './art'
+import { gameUrl } from './native'
 
 const Seats = ({ seats, size, me }: { seats: SeatInfo[]; size: number; me: number }) => <ul className="seats">
   {seats.map((s, i) => <li key={i}><Captain c={s.captain} /><b><Badge c={s.captain} />{s.name}{i === me ? ` (${t('you')})` : ''}</b><small>{i === 0 ? t('host') : s.on ? t('here') : t('away')}</small></li>)}
@@ -19,7 +20,7 @@ export function Gate({ code, busy, error, open, join, back }: { code: string; bu
 }
 export function HostLobby({ room, code, go, back }: { room: HostRoom; code: string; go: () => void; back: () => void }) {
   const [copied, setCopied] = useState(false)
-  const link = `${location.origin}${location.pathname}#${code}`, text = t('invite', { c: code }) + `\n${link}`
+  const link = `${gameUrl()}#${code}`, text = t('invite', { c: code }) + `\n${link}`
   useEffect(() => { if (!copied) return; const i = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(i) }, [copied])
   const n = room.seats.length
   return <main className="room"><header><h1>{t('yourRoom')}</h1><button className="ghost" onClick={back}>{t('closeRoom')}</button></header>

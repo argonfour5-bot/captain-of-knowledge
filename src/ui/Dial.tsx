@@ -5,7 +5,7 @@ import { CONFIG } from '../engine/config'
 import { t } from '../i18n/ar'
 import { COLORS, DEEP } from './art'
 import { Badge } from './art'
-import { sfx } from './sound'
+import { play } from './sound'
 
 /** An arrow of light in the captain's colour. It points left, its tip is at 0,0. */
 export const Arrow = ({ c }: { c: number }) => <g>
@@ -19,7 +19,7 @@ export const ArrowIn = ({ c, i }: { c: number; i: number }) => <svg className="a
 export function Dial({ m, ph, fmt }: { m: Board; ph: Extract<Phase, { k: 'est' }>; fmt: (n: number) => string }) {
   const P = m.state.players, ans = ph.q.answer!, shots = ph.order!.filter(p => ph.replies![p].value !== null)
   const far = Math.max(1, ...shots.map(p => Math.abs(ph.replies![p].value! - ans)))
-  useEffect(() => { const a = shots.map((_, i) => setTimeout(sfx.arrow, 250 + (shots.length - 1 - i) * 550)); return () => a.forEach(clearTimeout) }, [])
+  useEffect(() => { const a = shots.map((_, i) => setTimeout(() => play('arrow'), 250 + (shots.length - 1 - i) * 550)); return () => a.forEach(clearTimeout) }, [])
   return <div className="dialbox">
     <svg className="dial" viewBox="-165 -122 330 244" role="img" aria-label={`${t('rightIs')} ${fmt(ans)}`}>
       <circle r="118" fill="#071A21" /><circle r="112" fill="#0F3B47" /><circle r="84" fill="#165060" /><circle r="56" fill="#1F6E7E" /><circle r="28" fill="#2F8E9B" />

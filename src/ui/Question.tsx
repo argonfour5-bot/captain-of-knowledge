@@ -6,11 +6,13 @@ import { ar, t } from '../i18n/ar'
 import { CAT_ICON, COLORS, Captain, Drop, HELP_ICON, Icon } from './art'
 import { ArrowIn, Dial } from './Dial'
 import type { Req } from './human'
-import { sfx } from './sound'
+import { play } from './sound'
 
 function Timer({ start, limit, over }: { start: number; limit: number; over: boolean }) {
   const [, tick] = useState(0)
   useEffect(() => { if (over) return; const i = setInterval(() => tick(n => n + 1), 200); return () => clearInterval(i) }, [over, start])
+  const sec = over ? 99 : Math.ceil((start + limit - performance.now()) / 1000)
+  useEffect(() => { if (sec > 0 && sec <= 5) play('tick') }, [sec])
   const left = over ? 0 : Math.max(0, start + limit - performance.now())
   return <div className={`timer${left < 5000 && !over ? ' low' : ''}`} role="timer"><i style={{ transform: `scaleX(${left / limit})` }} /><b>{over ? '' : Math.ceil(left / 1000)}</b></div>
 }
@@ -25,8 +27,8 @@ export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Ex
     : t('challengeQ', { p: P[ph.players[0]].name, o: P[ph.players[1]].name, i: isle })
   const ctx = req?.k === 'answer' || req?.k === 'estimate' ? req.ctx : null
   const tools: Helper[] = ph.k === 'est' ? ['hourglass'] : ['spyglass', 'hourglass']
-  const send = () => { if (req?.k === 'estimate' && val) { sfx.tap(); setMine(+val); req.done(+val) } }
-  const key = (k: string) => { sfx.tap(); setVal(v => (k === 'x' ? v.slice(0, -1) : v.length < 8 ? (v === '0' ? k : v + k) : v)) }
+  const send = () => { if (req?.k === 'estimate' && val) { play('tap'); setMine(+val); req.done(+val) } }
+  const key = (k: string) => { play('tap'); setVal(v => (k === 'x' ? v.slice(0, -1) : v.length < 8 ? (v === '0' ? k : v + k) : v)) }
   useEffect(() => {
     if (req?.k !== 'estimate') return
     const h = (e: KeyboardEvent) => { if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('x'); else if (e.key === 'Enter') send() }
@@ -44,7 +46,7 @@ export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Ex
     {ph.k === 'mcq' && <div className="opts">{ph.q.options.map((o, i) => {
       const gone = ph.hidden[me]?.includes(i) && !over
       const state = over ? (i === ph.q.right ? 'right' : ph.players.some(p => ph.replies![p].value === i) ? 'wrong' : 'dull') : mine === i ? 'mine' : ''
-      return <button key={o} className={state} disabled={gone || req?.k !== 'answer'} style={gone ? { visibility: 'hidden' } : undefined} onClick={() => { if (req?.k === 'answer') { sfx.arrow(); setMine(i); req.done(i) } }}>
+      return <button key={o} className={state} disabled={gone || req?.k !== 'answer'} style={gone ? { visibility: 'hidden' } : undefined} onClick={() => { if (req?.k === 'answer') { play('arrow'); setMine(i); req.done(i) } }}>
         <span>{o}</span><em>{over && ph.players.filter(p => ph.replies![p].value === i).map((p, n) => <ArrowIn key={p} c={P[p].captain} i={n} />)}{!over && mine === i && <ArrowIn c={P[me].captain} i={0} />}{over && i === ph.q.right && <Icon d="M5 13l5 5L19 7" />}{state === 'wrong' && <Icon d="M6 6l12 12M18 6L6 18" />}</em>
       </button>
     })}</div>}
@@ -62,8 +64,8 @@ export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Ex
     {over ? <div className="fact"><p>{ph.k === 'mcq' && ph.players.includes(me) && <b>{ph.replies![me].value === null ? t('late') : ph.replies![me].value === ph.q.right ? t('yes') : t('no')}. </b>}
       {ph.k === 'mcq' && guess !== undefined && winner.length === 1 && <b>{guess === winner[0] ? t('guessOk') : t('guessNo')}. </b>}{q.fact}</p><button disabled={waiting} onClick={onNext}>{t(waiting ? 'waitAll' : 'next')}</button></div>
       : <footer>
-        {ctx && tools.map(h => <button key={h} className="tool" disabled={!ctx.can(h)} onClick={() => { sfx.bell(); ctx.use(h) }}><Icon d={HELP_ICON[h]} /><span>{t(h)}<small>{t(`${h}Note`)}</small></span><span className="cost">{CONFIG.helperCost[h]}<Drop /></span></button>)}
-        {req?.k === 'guess' && <div className="guess"><p>{t('guess')}</p>{[req.a, req.b].map(p => <button key={p} style={{ borderColor: COLORS[P[p].captain] }} onClick={() => { sfx.tap(); req.done(p) }}><Captain c={P[p].captain} />{P[p].name}</button>)}</div>}
+        {ctx && tools.map(h => <button key={h} className="tool" disabled={!ctx.can(h)} onClick={() => { play('helper'); ctx.use(h) }}><Icon d={HELP_ICON[h]} /><span>{t(h)}<small>{t(`${h}Note`, { n: CONFIG.hourglassMs / 1000 })}</small></span><span className="cost">{CONFIG.helperCost[h]}<Drop /></span></button>)}
+        {req?.k === 'guess' && <div className="guess"><p>{t('guess')}</p>{[req.a, req.b].map(p => <button key={p} style={{ borderColor: COLORS[P[p].captain] }} onClick={() => { play('tap'); req.done(p) }}><Captain c={P[p].captain} />{P[p].name}</button>)}</div>}
         {!ctx && req?.k !== 'guess' && <div className="wait">{guess !== undefined ? t('guessed', { p: P[guess].name }) : mine !== null ? t('answered') : ''}<span>{ph.players.map(p => <i key={p} className={ph.done.includes(p) ? 'in' : ''}><Captain c={P[p].captain} /></i>)}</span></div>}
       </footer>}
   </section>
