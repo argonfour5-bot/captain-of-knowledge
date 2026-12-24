@@ -31,7 +31,7 @@ Countries are merged into 33 game regions of our own; region names are geographi
 
 ## Chat
 Messages are plain text, 100 characters, no links, one per 0.9 s. In Practice the captains are bots with ready replies.
-Before real players can talk: server-side word filter per language, report, block, mute, and no free text for children.
+Before strangers can talk: server-side word filter per language, report, block, mute, and no free text for children.
 
 ## Match
 1. Sharing out: everyone answers the same number question. The closest arrow picks 3 regions, then 2, then 1, until all 33 regions are owned.
@@ -39,3 +39,10 @@ Before real players can talk: server-side word filter per language, report, bloc
 
 ## Tall and wide
 The layout follows the phone. The rotate button forces the other one, and turns the game itself if the phone's rotation is locked.
+
+## Friends room
+2 to 4 players in one match. The phone that opens the room runs the match (`src/net/room.ts`); the others only draw it and send taps.
+- The phones talk directly (WebRTC). The free PeerJS service only introduces them to each other, with no account.
+- Answers are sent to the phones only after the question closes, but the host phone knows them. Good for friends, not for public online play: that needs our own server.
+- If a friend's line drops, a bot plays until he is back in the same seat. If the host leaves, the room ends.
+- Some networks block direct connections.
