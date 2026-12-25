@@ -16,7 +16,7 @@ const play = async (n: number, seed: number, lv: Level[] = ['easy', 'medium', 'h
   const clock = virtual(), rng = seeded(seed)
   const m = new Match(Array.from({ length: n }, (_, i) => ({ name: `${i}`, captain: i, bot: true, agent: i === 0 && swap ? swap(clock) : bot(lv[i], rng, clock) })), BANK, rng, clock, () => {
     for (const p of m.state.players) if (p.oil < 0 || p.oil > CONFIG.maxOil) throw new Error('oil out of range')
-    m.homes.forEach((h, i) => { if (m.state.islands[h].owner !== i) throw new Error('home lost') })
+    m.homes.forEach((h, i) => { if ((m.state.islands[h].owner !== i) !== m.state.players[i].out || (m.state.players[i].walls === 0) !== m.state.players[i].out) throw new Error('home lost') })
     const ph = m.state.phase
     if ((ph.k === 'mcq' && !ph.replies && ph.q.right !== undefined) || (ph.k === 'est' && !ph.replies && ph.q.answer !== undefined)) throw new Error('answer leaked')
   })
@@ -37,7 +37,7 @@ describe('questions', () => {
     const ids = [...BANK.mcq, ...BANK.est].map(q => q.id); expect(new Set(ids).size).toBe(ids.length)
     const texts = [...BANK.mcq, ...BANK.est].map(q => q.text); expect(new Set(texts).size).toBe(texts.length)
     BANK.mcq.forEach(q => expect(new Set([q.right, ...q.wrong]).size, q.text).toBe(4))
-    expect(BANK.mcq.length).toBe(296); expect(BANK.est.length).toBe(120)
+    expect(BANK.mcq.length).toBe(550); expect(BANK.est.length).toBe(166)
   })
 })
 describe('match', () => {
@@ -59,5 +59,22 @@ describe('match', () => {
   it('match length report', async () => {
     let t = 0; for (let s = 1; s <= 30; s++) { const r = await play(3, s, ['medium', 'medium', 'medium']); t += r.time; }
     process.stderr.write(`avg minutes ${(t / 30 / 60000).toFixed(1)}\n`)
+  })
+  it('a fallen home gives everything to the attacker', async () => {
+    let falls = 0, hits = 0, held = 0, matches = 0
+    for (let s = 1; s <= 80; s++) {
+      const clock = virtual(), rng = seeded(s), had: Record<number, number[]> = {}
+      const m: Match = new Match([0, 1, 2].map(i => ({ name: `${i}`, captain: i, bot: true, agent: bot('medium', rng, clock) })), BANK, rng, clock, () => {
+        const ph = m.state.phase
+        if (ph.k === 'mcq' && ph.walls !== undefined && !ph.replies) { had[ph.players[1]] = m.owned(ph.players[1]); expect(ph.walls).toBe(m.state.players[ph.players[1]].walls); expect(ph.walls).toBeGreaterThan(0) }
+        if (ph.k === 'news' && ph.key === 'homeHit') hits++
+        if (ph.k === 'news' && ph.key === 'siegeHeld') held++
+        if (ph.k === 'news' && ph.key === 'conquered') { falls++; expect(m.owned(ph.other!)).toEqual([]); had[ph.other!].forEach(i => expect(m.state.islands[i].owner).toBe(ph.player)) }
+        if (ph.k === 'target') expect(m.state.players[ph.player].out).toBe(false)
+      })
+      expect(await m.run()).toBe(true); matches++
+    }
+    process.stderr.write(`homes fallen ${falls}, parts broken ${hits}, attacks stopped ${held}, matches ${matches}\n`)
+    expect(falls).toBeGreaterThan(0)
   })
 })
