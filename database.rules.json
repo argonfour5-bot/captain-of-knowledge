@@ -105,6 +105,18 @@
         "buy": {
           ".validate": "newData.isString() && newData.val().length < 20"
         },
+        "note": {
+          "$n": {
+            ".validate": "$n.matches(/^[a-z0-9]{4,16}$/) && newData.hasChildren(['n', 'at'])",
+            "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && (root.child('admins').child(auth.uid).val() === true || newData.val() === data.val())" },
+            "at": { ".validate": "newData.isNumber() && (root.child('admins').child(auth.uid).val() === true || newData.val() === data.val())" },
+            "msg": { ".validate": "newData.isString() && newData.val().length < 121 && (root.child('admins').child(auth.uid).val() === true || newData.val() === data.val())" },
+            "item": { ".validate": "newData.isString() && newData.val().length < 20 && (root.child('admins').child(auth.uid).val() === true || newData.val() === data.val())" },
+            "$other": { ".validate": false }
+          }
+        },
+        "born": { ".validate": "newData.isString() && newData.val().matches(/^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/)" },
+        "bday": { ".validate": "newData.val() === data.val() || (newData.val() === now && (!data.exists() || data.val() < now - 28512000000))" },
         "pic": { ".validate": "newData.isString() && newData.val().length < 9000 && newData.val().matches(/^data:image\\/jpeg;base64,[A-Za-z0-9+\\/=]+$/)" },
         "look": {
           ".validate": "newData.isString() && newData.val().length < 141 && newData.val().matches(/^[a-z0-9_,]*$/)"
