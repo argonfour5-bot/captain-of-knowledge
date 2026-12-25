@@ -1,9 +1,10 @@
 // The friends room through Firebase: every phone talks to one server, so it works from any network.
 // These values only say which project the game belongs to. They are public by design: database.rules.json protects the data.
 import { initializeApp } from 'firebase/app'
-import { EmailAuthProvider, GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, indexedDBLocalPersistence, initializeAuth, linkWithCredential, signInAnonymously, signInWithEmailAndPassword, signInWithPopup, signOut, updatePassword, type Auth, type User } from 'firebase/auth'
+import { EmailAuthProvider, GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, indexedDBLocalPersistence, initializeAuth, linkWithCredential, signInAnonymously, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut, updatePassword, type Auth, type User } from 'firebase/auth'
 import { get, getDatabase, goOffline, goOnline, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, serverTimestamp, set, update, type DatabaseReference } from 'firebase/database'
 import type { Live } from '../live'
+import { inApp } from '../ui/native'
 import type { Link } from './link'
 import { FIREBASE } from './project'
 
@@ -15,6 +16,16 @@ export const account = (owner = false) => (made ??= initializeAuth(app, { persis
 goOffline(db)
 export const soon = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), ms))])
 async function player(): Promise<string> { const auth = account(); await auth.authStateReady(); return (auth.currentUser ?? (await signInAnonymously(auth)).user).uid }
+
+/** Google sign in: its own window on the web, and the phone's account list inside the Android app, where that window is not allowed. */
+export async function withGoogle(): Promise<User> {
+  const auth = account(true)
+  if (!inApp()) return (await signInWithPopup(auth, new GoogleAuthProvider(), browserPopupRedirectResolver)).user
+  const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication')
+  const token = (await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true })).credential?.idToken
+  if (!token) throw new Error('CREDENTIAL_NOT_AVAILABLE')
+  return (await signInWithCredential(auth, GoogleAuthProvider.credential(token))).user
+}
 
 /** Opens the line to the server only while somebody needs it, and wakes it when the phone comes back to the game. */
 let users = 0
@@ -97,7 +108,7 @@ async function check(u: User | null): Promise<Owner | null> {
   try { await online(); return { ok: (await soon(get(ref(db, `admins/${u.uid}`)), 15000)).val() === true, name: u.email ?? '', hasPassword: u.providerData.some(p => p.providerId === 'password') } } finally { release() }
 }
 export const ownerNow = async () => { const auth = account(true); await auth.authStateReady(); return check(auth.currentUser) }
-export const ownerGoogle = async () => check((await signInWithPopup(account(true), new GoogleAuthProvider(), browserPopupRedirectResolver)).user)
+export const ownerGoogle = async () => check(await withGoogle())
 export const ownerPassword = async (email: string, pass: string) => check((await signInWithEmailAndPassword(account(true), email, pass)).user)
 export const ownerOut = () => signOut(account(true))
 /** A password for the same account, to open the panel inside the Android app, where Google's window is not allowed. */

@@ -1,11 +1,11 @@
 // The player's account: name, captain, rank and oil, kept on the server so they follow him to every phone.
-import { GoogleAuthProvider, browserPopupRedirectResolver, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth'
+import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth'
 import { get, limitToLast, orderByChild, query, ref, serverTimestamp, update } from 'firebase/database'
 import { live } from '../live'
 import { clean } from '../ui/text'
 import { levelGift } from '../levels'
 import { known, tidy } from '../shop'
-import { account, db, line, soon } from './fire'
+import { account, db, line, soon, withGoogle } from './fire'
 
 export interface Profile { name: string; captain: number; oil: number; xp: number; games: number; wins: number; at: number; gift?: number; look: string; own: string[] }
 export interface Change { oil?: number; xp?: number; games?: number; wins?: number }
@@ -29,7 +29,7 @@ async function open(first: Change & { name: string; captain: number }): Promise<
 type First = Parameters<typeof open>[0]
 /** The account on this phone, or null when nobody is signed in. `ready` also prepares Google's window. */
 export async function current(first: First, ready = false): Promise<Profile | null> { const a = account(ready); await soon(a.authStateReady(), 60000); return a.currentUser && !a.currentUser.isAnonymous ? open(first) : null }
-export async function google(first: First) { await signInWithPopup(account(true), new GoogleAuthProvider(), browserPopupRedirectResolver); return open(first) }
+export async function google(first: First) { await withGoogle(); return open(first) }
 export async function email(first: First, mail: string, pass: string, make: boolean) { await (make ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(account(true), mail, pass); return open(first) }
 export const reset = (mail: string) => sendPasswordResetEmail(account(true), mail)
 export const leave = () => signOut(account())
