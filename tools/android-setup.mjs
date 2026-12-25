@@ -14,6 +14,17 @@ for (const n of ['ic_launcher', 'ic_launcher_round']) writeFileSync(`${res}/mipm
 writeFileSync(`${res}/values/captain.xml`, '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="captain_sea">#0B2F3A</color></resources>\n')
 writeFileSync(`${res}/drawable/splash.xml`, '<?xml version="1.0" encoding="utf-8"?>\n<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#0B2F3A"/></shape>\n')
 
+// Google sign in. These numbers are public: they are inside every copy of the app, and Google answers only an app with our name and our signing key.
+const google = {
+  google_app_id: '1:97065742462:android:04efe8ac563001b6eb282f',
+  google_api_key: /apiKey: '([^']+)'/.exec(readFileSync('src/net/project.ts', 'utf8'))[1],
+  gcm_defaultSenderId: '97065742462',
+  project_id: 'captain-of-knowledge',
+  default_web_client_id: '97065742462-b1scdgm0k5outf2hasemmb8deh5057sc.apps.googleusercontent.com',
+}
+writeFileSync(`${res}/values/google.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<resources>${Object.entries(google).map(([k, v]) => `<string name="${k}" translatable="false">${v}</string>`).join('')}</resources>\n`)
+edit('android/variables.gradle', s => s.replace('ext {', 'ext {\n    rgcfaIncludeGoogle = true'))
+
 writeFileSync(`${main}/java/${id.replaceAll('.', '/')}/MainActivity.java`, `package ${id};
 
 import android.os.Bundle;
@@ -44,7 +55,7 @@ edit(`${main}/AndroidManifest.xml`, s => s.replace('</manifest>', '    <uses-per
 
 const n = Number(process.env.BUILD_NUMBER ?? 1), v = JSON.parse(readFileSync('package.json')).version
 edit('android/app/build.gradle', s => {
-  s = s.replace(/versionCode \d+/, `versionCode ${n}`).replace(/versionName "[^"]*"/, `versionName "${v}.${n}"`)
+  s = s.replace(/versionCode \d+/, `versionCode ${n}`).replace(/versionName "[^"]*"/, `versionName "${v}.${n}"`).replace('minifyEnabled true', 'minifyEnabled false')
   // The workflow writes captain.keystore: the owner's key from GitHub secrets, or a key made only for that build.
   if (existsSync('captain.keystore')) s = s.replace('    buildTypes {', `    signingConfigs {
         captain {
