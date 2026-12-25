@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { CONFIG } from './engine/config'
 import { CATEGORIES, type Bank, type Category, type Choice, type Estimate } from './engine/types'
-import { ar } from './i18n/ar'
+import { KEYS, TEXT, ar, type Key } from './i18n/ar'
 import { BANK } from './questions/ar'
 
 const NAMES = ['tap', 'arrow', 'right', 'wrong', 'tick', 'timeup', 'night', 'bell', 'sail', 'claim', 'taken', 'lost', 'defend', 'helper', 'chat', 'join', 'win', 'lose'] as const
@@ -13,9 +13,20 @@ export const RULES = {
   nights: [4, 1, 8], shareA: [3, 1, 6], shareB: [2, 1, 6], shareC: [1, 1, 6], tideSec: [20, 8, 60], answerSec: [15, 6, 60], targetSec: [25, 10, 60],
   startOil: [3, 0, 10], maxOil: [8, 3, 20], home: [500, 0, 5000], normal: [100, 0, 2000], reef: [150, 0, 2000], pearl: [200, 0, 2000],
   chain: [20, 0, 500], oil: [10, 0, 200], held: [50, 0, 1000], homeHit: [100, 0, 1000], lastNight: [100, 0, 1000], spyglass: [2, 0, 8], hourglass: [1, 0, 8], extraSec: [6, 2, 20],
+  maxStake: [3, 1, 5], oilRight: [1, 0, 3], oilGuess: [1, 0, 3], fogOil: [1, 0, 5], reefDiff: [3, 1, 4], revealSec: [6, 3, 15], easyPct: [62, 20, 100], mediumPct: [80, 20, 100], hardPct: [95, 20, 100],
+  welcome: [100, 0, 500], daily: [20, 0, 200], place1: [15, 0, 100], place2: [8, 0, 100], place3: [4, 0, 100], place4: [2, 0, 100], betA: [10, 1, 100], betB: [25, 1, 100], betC: [50, 1, 100], betEasy: [50, 0, 200], betMedium: [100, 0, 200], betHard: [150, 0, 200],
 } as const
+/** How the panel groups the numbers. */
+export const GROUPS = {
+  war: ['nights', 'shareA', 'shareB', 'shareC', 'tideSec', 'answerSec', 'targetSec', 'revealSec', 'reefDiff'], points: ['home', 'normal', 'reef', 'pearl', 'chain', 'oil', 'held', 'homeHit', 'lastNight'],
+  matchOil: ['startOil', 'maxOil', 'maxStake', 'oilRight', 'oilGuess', 'fogOil', 'spyglass', 'hourglass', 'extraSec'], bots: ['easyPct', 'mediumPct', 'hardPct'],
+  tank: ['welcome', 'daily', 'place1', 'place2', 'place3', 'place4', 'betA', 'betB', 'betC', 'betEasy', 'betMedium', 'betHard'],
+} as const satisfies Record<string, readonly string[]>
+/** The colours the owner can change: five of the screens, then one for each captain. */
+export const COLOR_DEFAULTS = ['#071A21', '#0B2F3A', '#FFC45C', '#FF6B57', '#62DDB4', '#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF']
 export type Rule = keyof typeof RULES
-export const FEATURES = ['chat', 'freeText', 'friends', 'vibration'] as const
+export const FEATURES = ['chat', 'freeText', 'friends', 'vibration', 'accounts', 'mustSign', 'bets'] as const
+const OFF = new Set<string>(['mustSign'])
 export const LISTS = ['phrases', 'botHello', 'botReply', 'botGood', 'botBad', 'blocked'] as const
 export type ListName = (typeof LISTS)[number]
 
@@ -26,6 +37,11 @@ export interface Live {
   rules: Record<Rule, number>
   features: Record<(typeof FEATURES)[number], boolean>
   hidden: string[]
+  cats: Record<Category, boolean>
+  texts: Partial<Record<Key, string>>
+  captains: string[]
+  regions: string[]
+  colors: string[]
   extra: (Choice | Estimate)[]
 }
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -42,6 +58,9 @@ export function question(v: unknown): Choice | Estimate | null {
   if (q.type === 'est' && typeof q.answer === 'number' && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 1e8) return { type: 'est', ...base, answer: q.answer, unit: text(q.unit, 16), spread: num(q.spread, Math.max(1, Math.round(q.answer * 0.15)), 1, 1e7) }
   return null
 }
+/** The names as they were written in the game. The lists in use are changed in place, so every screen follows. */
+const CAPTAINS = [...ar.captains], REGIONS = [...ar.islands]
+const names = (v: unknown, def: string[], max: number) => def.map((d, i) => text((Array.isArray(v) ? v : [])[i], max) || d)
 export function normalize(raw: unknown): Live {
   const r = obj(raw), l = obj(r.lists), s = obj(r.sound), e = obj(s.each), b = obj(r.rules), f = obj(r.features)
   const def: Record<ListName, string[]> = { phrases: ar.phrases, botHello: ar.botHello, botReply: ar.botReply, botGood: ar.botGood, botBad: ar.botBad, blocked: [] }
@@ -55,7 +74,11 @@ export function normalize(raw: unknown): Live {
       master: num(s.master, 100, 0, 150), music: bool(s.music, true), musicVol: num(s.musicVol, 40, 0, 100), style: s.style === 'clear' || s.style === 'arcade' ? s.style : 'soft',
       each: Object.fromEntries(NAMES.map(n => { const x = obj(e[n]); return [n, { on: bool(x.on, true), vol: num(x.vol, 100, 0, 200), pitch: num(x.pitch, 100, 50, 200) }] })) as Live['sound']['each'],
     },
-    features: Object.fromEntries(FEATURES.map(k => [k, bool(f[k], true)])) as Live['features'],
+    features: Object.fromEntries(FEATURES.map(k => [k, bool(f[k], !OFF.has(k))])) as Live['features'],
+    cats: Object.fromEntries(CATEGORIES.map(c => [c, bool(obj(r.cats)[c], true)])) as Live['cats'],
+    texts: Object.fromEntries(KEYS.map(k => [k, text(obj(r.texts)[k], 300)] as const).filter(([k, v]) => v && v !== ar[k])),
+    captains: names(r.captains, CAPTAINS, 14), regions: names(r.regions, REGIONS, 40),
+    colors: COLOR_DEFAULTS.map((c, i) => { const v = (Array.isArray(r.colors) ? r.colors : [])[i]; return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : c }),
     hidden: list(r.hidden, [], 40, 2000), extra: extra.filter((q, i) => extra.findIndex(x => x.id === q.id) === i),
   }
 }
@@ -63,7 +86,11 @@ export function normalize(raw: unknown): Live {
 let now = normalize({})
 const subs = new Set<() => void>()
 export const live = () => now
-export function setLive(raw: unknown) { now = normalize(raw); subs.forEach(f => f()) }
+export function setLive(raw: unknown) {
+  now = normalize(raw)
+  for (const k of KEYS) delete TEXT[k]
+  Object.assign(TEXT, now.texts); now.captains.forEach((c, i) => { ar.captains[i] = c }); now.regions.forEach((c, i) => { ar.islands[i] = c })
+  subs.forEach(f => f()) }
 const watch = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export const useLive = () => useSyncExternalStore(watch, live)
 
@@ -73,11 +100,12 @@ export function applyRules(r: Record<Rule, number> = now.rules) {
     nights: r.nights, shares: { 2: [r.shareA, r.shareB], 3: [r.shareA, r.shareB, r.shareC], 4: [r.shareA, r.shareB, r.shareC, r.shareC] },
     tideMs: r.tideSec * 1000, answerMs: r.answerSec * 1000, tiebreakMs: r.answerSec * 1000, targetMs: r.targetSec * 1000, startOil: r.startOil, maxOil: r.maxOil, hourglassMs: r.extraSec * 1000,
     points: { home: r.home, normal: r.normal, reef: r.reef, pearl: r.pearl, chain: r.chain, oil: r.oil, held: r.held, homeHit: r.homeHit, lastNight: r.lastNight }, helperCost: { spyglass: r.spyglass, hourglass: r.hourglass },
+    maxStake: r.maxStake, oilPerCorrect: r.oilRight, oilForGuess: r.oilGuess, fogOil: r.fogOil, reefMinDiff: r.reefDiff, pause: { ...CONFIG.pause, reveal: r.revealSec * 1000 }, skill: { easy: r.easyPct / 100, medium: r.mediumPct / 100, hard: r.hardPct / 100 },
   })
 }
 /** The question bank after the owner's changes. If too much is hidden, the full bank is used, so a match can always be played. */
 export function bank(): Bank {
-  const off = new Set(now.hidden), all = [...BANK.mcq, ...BANK.est, ...now.extra].filter(q => !off.has(q.id))
+  const off = new Set(now.hidden), all = [...BANK.mcq, ...BANK.est, ...now.extra].filter(q => !off.has(q.id) && now.cats[q.cat])
   const mcq = all.filter((q): q is Choice => q.type === 'mcq'), est = all.filter((q): q is Estimate => q.type === 'est')
   return { mcq: mcq.length >= 20 && mcq.filter(q => q.diff >= CONFIG.reefMinDiff).length >= 5 ? mcq : BANK.mcq, est: est.length >= 10 ? est : BANK.est }
 }
