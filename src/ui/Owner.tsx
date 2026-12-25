@@ -5,9 +5,10 @@ import { KEYS, ar, t, type Key } from '../i18n/ar'
 import { COLOR_DEFAULTS, FEATURES, GROUPS, LISTS, RULES, normalize, question, setLive, useLive, type ListName, type Live, type Rule, type SoundKey } from '../live'
 import { BANK } from '../questions/ar'
 import { Icon } from './art'
+import { FREE, ITEMS, SHELVES, itemName, price } from '../shop'
 import { SOUND_NAMES, play, refreshSea, wake } from './sound'
 
-const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'switches', 'players'] as const
+const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'shop', 'switches', 'players'] as const
 const same = (a: Live, b: Live) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The owner's control panel. `save` is where the changes go; the server decides again who may write there. */
@@ -26,6 +27,7 @@ export function Owner({ save, back, local, extra }: { extra?: React.ReactNode; s
     {tab === 'questions' && <Questions live={live} put={put} />}
     {tab === 'texts' && <Texts live={live} put={put} />}
     {tab === 'look' && <Look live={live} put={put} />}
+    {tab === 'shop' && <Goods live={live} put={put} />}
     {tab === 'players' && <Players />}
     {tab === 'switches' && <section>{FEATURES.map(k => <Switch key={k} label={t(`f_${k}` as Key)} on={live.features[k]} set={v => put({ features: { ...live.features, [k]: v } })} />)}{extra}</section>}
     <footer>
@@ -87,6 +89,10 @@ function Texts({ live, put }: Part) {
 }
 function Look({ live, put }: Part) {
   return <section><p className="hint">{t('lookHint')}</p>{live.colors.map((c, i) => <div key={i} className="paint"><label>{i < 5 ? t(`k${i}` as Key) : t('capColor', { p: live.captains[i - 5] })}<input type="color" value={c} onChange={e => put({ colors: live.colors.map((x, j) => (j === i ? e.target.value : x)) })} /></label>{c !== COLOR_DEFAULTS[i] && <button className="link" onClick={() => put({ colors: live.colors.map((x, j) => (j === i ? COLOR_DEFAULTS[i] : x)) })}>{t('original')}</button>}</div>)}</section>
+}
+/** What the shop shows. Hiding an item never takes it from the players who bought it. */
+function Goods({ live, put }: Part) {
+  return <section><p className="hint">{t('shopOwner')}</p>{SHELVES.map(s => { const all = ITEMS.filter(i => i.shelf === s && !FREE.includes(i.id)), off = live.shopOff; return <details key={s}><summary>{t(`sh_${s}` as Key)} <b>{all.filter(i => !off.includes(i.id)).length}</b></summary>{all.map(i => <Switch key={i.id} label={`${itemName(i.id)} · ${price(i.id)}`} on={!off.includes(i.id)} set={v => put({ shopOff: v ? off.filter(x => x !== i.id) : [...off, i.id] })} />)}</details> })}</section>
 }
 /** Players with an account. This list is read and changed directly on the server, not with "publish". */
 function Players() {

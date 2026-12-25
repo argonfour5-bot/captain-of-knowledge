@@ -6,6 +6,8 @@ import { ISLANDS, ROUTES, kindOf } from '../engine/map'
 import type { Board } from '../engine/board'
 import { ar, t } from '../i18n/ar'
 import { COLORS, DEEP, Icon } from './art'
+import { flagOf, lookOf } from '../shop'
+import { flagPic, shipParts } from './shopart'
 
 type Spot = [number, number]
 const LAND = raw as unknown as { shape: MultiPolygon; dots: Spot[] }[]
@@ -22,12 +24,14 @@ function mark(c: CanvasRenderingContext2D, s: number, x: number, y: number, r: n
   if (s === 0) c.arc(x, y, r, 0, 7); else if (s === 1) { c.moveTo(x, y - r * 1.1); c.lineTo(x + r * 1.1, y + r * 0.9); c.lineTo(x - r * 1.1, y + r * 0.9) } else if (s === 2) c.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8); else { c.moveTo(x, y - r * 1.2); c.lineTo(x + r * 1.1, y); c.lineTo(x, y + r * 1.2); c.lineTo(x - r * 1.1, y) }
   c.closePath(); c.fillStyle = COLORS[s]; c.fill(); c.lineWidth = 1.6; c.strokeStyle = '#071A21'; c.stroke()
 }
-function ship(c: CanvasRenderingContext2D, s: number, x: number, y: number) {
-  c.lineWidth = 1.4; c.strokeStyle = '#071A21'; c.lineJoin = 'round'
-  c.fillStyle = '#F4F1E6'; c.beginPath(); c.moveTo(x + 1, y - 17); c.quadraticCurveTo(x + 13, y - 8, x + 11, y - 1); c.lineTo(x + 1, y - 1); c.closePath(); c.fill(); c.stroke()
-  c.fillStyle = COLORS[s]; c.beginPath(); c.moveTo(x - 1, y - 13); c.lineTo(x - 9, y - 1); c.lineTo(x - 1, y - 1); c.closePath(); c.fill()
-  c.beginPath(); c.moveTo(x - 13, y); c.lineTo(x + 14, y); c.quadraticCurveTo(x + 11, y + 8, x + 6, y + 8); c.lineTo(x - 6, y + 8); c.quadraticCurveTo(x - 11, y + 7, x - 13, y); c.closePath(); c.fill(); c.stroke()
-  c.strokeStyle = DEEP[s]; c.beginPath(); c.moveTo(x - 9, y + 4); c.lineTo(x + 10, y + 4); c.stroke()
+const PATHS = new Map<string, Path2D>()
+const shape = (d: string) => { let p = PATHS.get(d); if (!p) PATHS.set(d, p = new Path2D(d)); return p }
+function ship(c: CanvasRenderingContext2D, s: number, x: number, look?: string) {
+  const l = lookOf(look), f = flagOf(l.flag), pic = f && flagPic(f), tone = (v: string) => (v === 'C' ? COLORS[s] : v === 'D' ? DEEP[s] : v)
+  c.save(); c.translate(x, -3); c.scale(0.86, 0.86); c.lineJoin = 'round'
+  for (const [d, fill, stroke, w] of shipParts(s, l.sail, !!f)) { const p = shape(d); if (fill) { c.fillStyle = tone(fill); c.fill(p) } if (stroke) { c.strokeStyle = tone(stroke); c.lineWidth = w ?? 1; c.stroke(p) } }
+  if (pic) c.drawImage(pic, 1, -32, 16.5, 11)
+  c.restore()
 }
 
 export type View = 'globe' | 'flat'
@@ -126,7 +130,7 @@ export function World({ m, options, chosen, onPick, view, setView, fixed, turned
         h.t = Math.min(1, h.t + dt / 1.3)
         const w = h.t * h.t * (3 - 2 * h.t), at = (h.from === h.to ? h.to : geoInterpolate(h.from, h.to)(w)) as Spot
         if (!seen(at)) return
-        const q = p(at)!; ctx.save(); ctx.translate(q[0], q[1] + Math.sin(tm * 2 + n) * 1.5); const z = globe ? 0.95 : k * 0.9; ctx.scale(z, z); ship(ctx, pl.captain, st.players.filter(o => o.at === pl.at && o.id < pl.id).length * 14, 0); ctx.restore()
+        const q = p(at)!; ctx.save(); ctx.translate(q[0], q[1] + Math.sin(tm * 2 + n) * 1.5); const z = globe ? 0.95 : k * 0.9; ctx.scale(z, z); ship(ctx, pl.captain, st.players.filter(o => o.at === pl.at && o.id < pl.id).length * 14, pl.look); ctx.restore()
       })
     }
     raf = requestAnimationFrame(frame)

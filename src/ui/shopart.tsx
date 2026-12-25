@@ -1,0 +1,108 @@
+// Drawings of everything in the shop. All are our own, except the country flags (country-flag-icons, MIT).
+import { LB, SA, AE, EG, JO, SY, IQ, PS, KW, QA, BH, OM, YE, LY, TN, DZ, MA, SD, SO, DJ, KM, MR, PT, BR, AO, MZ, CV, GW, ST, TL, US, GB, CA, AU, NZ, IE, ZA, NG, GH, KE, JM, PH, SG } from 'country-flag-icons/string/3x2'
+
+const RAW: Record<string, string> = { LB, SA, AE, EG, JO, SY, IQ, PS, KW, QA, BH, OM, YE, LY, TN, DZ, MA, SD, SO, DJ, KM, MR, PT, BR, AO, MZ, CV, GW, ST, TL, US, GB, CA, AU, NZ, IE, ZA, NG, GH, KE, JM, PH, SG }
+const uris = new Map<string, string>()
+export function flagUri(f: string) { let u = uris.get(f); if (!u) { u = `data:image/svg+xml,${encodeURIComponent((RAW[f] ?? '').replace('<svg ', '<svg width="90" height="60" preserveAspectRatio="none" '))}`; uris.set(f, u) } return u }
+const pics = new Map<string, HTMLImageElement>()
+export function flagPic(f: string) { let i = pics.get(f); if (!i) { i = new Image(90, 60); i.src = flagUri(f); pics.set(f, i) } return i.complete && i.naturalWidth ? i : null }
+
+const K = '#0B2F3A', W = '#F4F1E6', G = '#FFC45C', GD = '#B5761B', R = '#E2503F'
+const star = (x: number, y: number, r: number) => `M${Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; return `${(x + q * Math.cos(a)).toFixed(1)} ${(y + q * Math.sin(a)).toFixed(1)}` }).join('L')}Z`
+
+export function Back({ id }: { id: string }) {
+  switch (id) {
+    case 'a_dawn': return <><rect width="100" height="100" fill="#F2875B" /><rect y="58" width="100" height="42" fill="#C24E5B" /><circle cx="50" cy="58" r="36" fill="#FFD27A" /><path d="M0 66H100M0 76H100M0 87H100" stroke="#8E3350" strokeWidth="4" /></>
+    case 'a_palm': return <><rect width="100" height="100" fill="#3FB7A6" /><circle cx="78" cy="22" r="13" fill="#FFE9A8" /><g fill="none" stroke="#14695E" strokeWidth="5" strokeLinecap="round"><path d="M10 100C14 70 12 50 18 32M18 32C8 24 2 28-4 36M18 32C14 20 6 16-2 16M18 32C24 18 34 18 40 24M18 32C28 28 34 34 36 44" /></g></>
+    case 'b_stars': return <><rect width="100" height="100" fill="#1B2350" /><g fill="#FFE9A8">{[[14, 16, 6], [84, 12, 8], [90, 50, 5], [10, 52, 7], [30, 6, 3], [66, 7, 3.5], [92, 82, 6], [8, 84, 4]].map(([x, y, r]) => <path key={x} d={star(x, y, r)} />)}</g></>
+    case 'b_waves': return <><rect width="100" height="100" fill="#0E6E8C" /><g fill="none" stroke="#7FD3D8" strokeWidth="5">{[8, 28, 48, 68, 88].map((y, i) => <path key={y} opacity={1 - i * 0.12} d={`M-10 ${y}q10-10 20 0t20 0 20 0 20 0 20 0 20 0`} />)}</g></>
+    case 'c_aurora': return <><rect width="100" height="100" fill="#0E1B3D" /><path d="M-5 60C20 10 40 50 60 14S95 30 108 0V34C90 60 78 34 60 54S20 50-5 92Z" fill="#45E0A8" opacity=".85" /><path d="M-5 40C15 0 40 30 58 0H80C60 30 40 40 25 36S5 50-5 66Z" fill="#9C7BFF" opacity=".8" /></>
+    case 'd_rays': return <><rect width="100" height="100" fill="#D98E1F" /><g fill="#FFD978">{Array.from({ length: 12 }, (_, i) => <path key={i} d="M50 50L42-40H58Z" transform={`rotate(${i * 30} 50 50)`} />)}</g><circle cx="50" cy="50" r="34" fill="#FFF0BF" opacity=".55" /></>
+  }
+  return null
+}
+export function Hat({ id }: { id: string }) {
+  switch (id) {
+    case 'a_bandana': return <g><path d="M75 36L90 30L86 42L94 50L76 45Z" fill="#B7372A" /><path d="M24 46C21 22 36 13 50 13S79 22 76 46C62 38 38 38 24 46Z" fill={R} /><g fill={W}><circle cx="36" cy="28" r="3" /><circle cx="50" cy="21" r="3" /><circle cx="64" cy="28" r="3" /><circle cx="50" cy="33" r="3" /></g></g>
+    case 'a_beanie': return <g><circle cx="50" cy="10" r="8" fill={W} /><path d="M25 40C22 20 36 12 50 12S78 20 75 40Z" fill="#3C7DC4" /><path d="M28 27H72" stroke={W} strokeWidth="5" /><rect x="22" y="35" width="56" height="12" rx="6" fill="#2A5C94" /></g>
+    case 'b_straw': return <g><ellipse cx="50" cy="39" rx="42" ry="9" fill="#E8B955" /><path d="M29 38C29 18 38 12 50 12S71 18 71 38Q50 46 29 38Z" fill="#F5D27B" /><path d="M29 31Q50 39 71 31V38Q50 46 29 38Z" fill={R} /></g>
+    case 'b_party': return <g><path d="M50-2L73 40Q50 49 27 40Z" fill="#8E5BE0" /><path d="M42 13L60 17M36 25L67 30M30 36L72 39" stroke={G} strokeWidth="4" /><path d={star(50, 2, 8)} fill={G} /></g>
+    case 'b_chef': return <g><path d="M30 34C12 32 16 10 32 13C36 0 64 0 68 13C84 10 88 32 70 34Z" fill="#fff" /><path d="M29 30H71V44Q50 50 29 44Z" fill="#E4EAE6" /><path d="M40 20V32M50 17V32M60 20V32" stroke="#C5D2CD" strokeWidth="2.5" /></g>
+    case 'c_tricorn': return <g><path d="M30 34C28 14 40 8 50 8S72 14 70 34Z" fill="#26313B" /><path d="M6 34C20 40 26 22 50 27S80 40 94 34C88 52 66 45 50 45S12 52 6 34Z" fill="#1A232B" stroke={G} strokeWidth="3" strokeLinejoin="round" /><path d={star(50, 35, 7)} fill={G} /></g>
+    case 'c_diver': return <g><path d="M50 14A38 38 0 0188 52C88 74 76 88 50 88S12 74 12 52A38 38 0 0150 14ZM50 30C34 30 26 38 26 54S36 78 50 78 74 70 74 54 66 30 50 30Z" fill="#C98A3A" fillRule="evenodd" /><ellipse cx="50" cy="54" rx="24" ry="24" fill="#A9E3E8" opacity=".22" /><path d="M50 30C34 30 26 38 26 54S36 78 50 78 74 70 74 54 66 30 50 30Z" fill="none" stroke="#8A5A12" strokeWidth="3" /><rect x="41" y="7" width="18" height="10" rx="3" fill="#8A5A12" /><path d="M35 42Q40 36 47 36" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" opacity=".8" /></g>
+    case 'd_crown': return <g><path d="M22 42L17 12L34 25L50 5L66 25L83 12L78 42Q50 51 22 42Z" fill={G} stroke={GD} strokeWidth="2.5" strokeLinejoin="round" /><circle cx="50" cy="31" r="5" fill={R} /><circle cx="33" cy="33" r="3.500" fill="#3FB7A6" /><circle cx="67" cy="33" r="3.500" fill="#3FB7A6" /><g fill="#FFF0BF"><circle cx="17" cy="11" r="4" /><circle cx="50" cy="5" r="4.500" /><circle cx="83" cy="11" r="4" /></g></g>
+  }
+  return null
+}
+export function Extra({ id }: { id: string }) {
+  switch (id) {
+    case 'a_shades': return <g><path d="M26 53H74" stroke="#111A1F" strokeWidth="4" /><path d="M29 51H48V57C48 66 31 66 29 57ZM52 51H71V57C69 66 52 66 52 57Z" fill="#111A1F" /><path d="M33 54L38 62M56 54L61 62" stroke="#7FD3D8" strokeWidth="2.500" /></g>
+    case 'a_rose': return <g><path d="M74 54Q82 58 86 50" stroke="#2C7A62" strokeWidth="4" fill="none" /><g fill="#F0628A">{[0, 72, 144, 216, 288].map(a => <circle key={a} cx="77" cy="38" r="6.500" transform={`rotate(${a} 77 45)`} />)}</g><circle cx="77" cy="45" r="5" fill={G} /></g>
+    case 'b_monocle': return <g fill="none"><circle cx="59" cy="57" r="10" fill="#A9E3E8" fillOpacity=".3" stroke={G} strokeWidth="3.500" /><path d="M68 62Q76 76 70 90" stroke={G} strokeWidth="2" /></g>
+    case 'b_medal': return <g><path d="M36 78L50 92L64 78L58 76L50 84L42 76Z" fill="#3C7DC4" /><circle cx="50" cy="91" r="9" fill={G} stroke={GD} strokeWidth="2" /><path d={star(50, 91, 5.5)} fill="#fff" /></g>
+    case 'c_parrot': return <g><path d="M80 92Q74 104 82 104L90 92Z" fill="#2B62B8" /><ellipse cx="83" cy="78" rx="11" ry="17" fill={R} /><path d="M86 70Q98 80 89 95Q80 86 86 70Z" fill="#3C7DC4" /><circle cx="81" cy="62" r="9.500" fill={R} /><path d="M73 60Q64 62 70 71Q75 70 76 65Z" fill={G} /><circle cx="79" cy="60" r="3.600" fill="#fff" /><circle cx="78.500" cy="60" r="1.800" fill="#111" /></g>
+    case 'c_cat': return <g><path d="M7 74L6 58L15 65H23L32 58L31 74Z" fill="#E79A48" strokeLinejoin="round" /><ellipse cx="19" cy="75" rx="13" ry="10.500" fill="#E79A48" /><path d="M8 100C6 86 12 82 19 82S32 86 30 100Z" fill="#E79A48" /><path d="M19 65V70M14 66V69M24 66V69" stroke="#A85F1C" strokeWidth="2" /><circle cx="14" cy="74" r="2" fill="#111" /><circle cx="24" cy="74" r="2" fill="#111" /><path d="M16 79q1.500 2 3 0q1.500 2 3 0" stroke="#111" strokeWidth="1.500" fill="none" /></g>
+  }
+  return null
+}
+
+/** One part of a ship: a path, its fill, and an outline. "C" is the captain's colour and "D" its dark tone. The same list is drawn on the page and on the map. */
+export type Part = [d: string, fill: string | null, stroke?: string, width?: number]
+const SAIL = 'M-13-19H13C16-13 16-5 13 1H-13C-10-5-10-13-13-19Z'
+const SAILS: Record<string, Part[]> = {
+  a_stripes: [[SAIL, W], ['M-13-19H-7C-4-13-4-5-7 1H-13C-10-5-10-13-13-19ZM0-19H7C10-13 10-5 7 1H0C3-5 3-13 0-19Z', 'C']],
+  a_sun: [[SAIL, '#F9E3B0'], ['M7.500-9A6 6 0 11-4.500-9A6 6 0 017.500-9Z', '#F2875B'], ['M1.500-18V-16.500M1.500-1.500V0M-8-9H-6.500M9.500-9H11', null, '#F2875B', 1.6]],
+  b_moon: [[SAIL, '#1B2350'], ['M4-16A7.500 7.500 0 104-2A6 6 0 014-16Z', '#FFE9A8'], [star(8, -9, 2.6), '#FFE9A8']],
+  b_fish: [[SAIL, '#BFEDE6'], ['M-7-9C-3-15 5-15 9-9C5-3-3-3-7-9ZM-6-9L-11-13.500V-4.500Z', '#0E6E8C'], ['M6-11A1 1 0 116-9A1 1 0 016-11Z', '#fff']],
+  c_star: [[SAIL, '#5B2FA8'], [star(1.5, -8.5, 8), G]],
+  d_goldsail: [[SAIL, G, GD, 1.2], ['M-6-4L-8-14L-2.500-10L1.500-16L5.500-10L11-14L9-4Z', '#FFF6D8', GD, 1]],
+}
+const OWN: Part[][] = [
+  [['M2-19C14-13 14-2 13 2H2Z', W]], [['M-12-15H12L9 1H-9Z', W], ['M-11-9H11', null, 'C', 3]],
+  [['M2-19L14 2H2Z', W], ['M-2-14L-11 2H-2Z', 'C']], [['M0-20C15-17 15 0 0 2C5-6 5-13 0-20Z', W], ['M0-20C-10-14-10-2 0 2', 'C']],
+]
+export const shipParts = (c: number, sail?: string, flag?: boolean): Part[] => [[flag ? 'M0 5V-31' : 'M0 5V-20', null, '#3C2A1C', 2], ...(SAILS[sail ?? ''] ?? OWN[c]), ['M-16 3H16C15 10 10 12 6 12H-7C-12 12-15 8-16 3Z', 'C', '#071A21', 1.5], ['M-13 7H13', null, 'D', 1.8]]
+
+/** The arrow points left with its tip at 0,0. The head keeps the captain's colour, so everybody knows whose it is. */
+export function ArrowTail({ id, c, deep }: { id?: string; c: string; deep: string }) {
+  const o = { stroke: K, strokeWidth: 1.5, strokeLinejoin: 'round' as const }
+  switch (id) {
+    case 'a_feather': return <><path d="M8 0H52" stroke="#5B3A1E" strokeWidth="4" strokeLinecap="round" /><path d="M34 0L40-9H57L50 0L57 9H40Z" fill="#3FB77F" {...o} /><path d="M40-5H50M40 5H50" stroke="#1C6B52" strokeWidth="1.500" /></>
+    case 'b_bolt': return <path d="M8-3L26-3L24-8L40-2L38-8L58 0L40 8L42 2L26 8L28 3H8Z" fill="#FFE45C" {...o} />
+    case 'b_bone': return <><path d="M8 0H44M20-6V6M28-8V8M36-6V6" stroke={K} strokeWidth="5.500" strokeLinecap="round" /><path d="M8 0H44M20-6V6M28-8V8M36-6V6" stroke="#fff" strokeWidth="2.800" strokeLinecap="round" /><path d="M42 0L56-9Q51 0 56 9Z" fill="#fff" {...o} /></>
+    case 'c_comet': return <><path d="M6-8Q34-9 58-5Q42-3 58 0Q42 3 58 5Q34 9 6 8Z" fill="#FF8A3D" /><path d="M6-5Q28-5 46 0Q28 5 6 5Z" fill="#FFE45C" /><path d={star(14, 0, 6)} fill="#fff" /></>
+    case 'd_trident': return <><path d="M8 0H54" stroke={GD} strokeWidth="6" strokeLinecap="round" /><path d="M8 0H54" stroke={G} strokeWidth="3.200" strokeLinecap="round" /><path d="M8-9H18Q24-9 24 0Q24 9 18 9H8" fill="none" stroke={GD} strokeWidth="5" strokeLinecap="round" /><path d="M8-9H18Q24-9 24 0Q24 9 18 9H8" fill="none" stroke={G} strokeWidth="2.600" strokeLinecap="round" /><circle cx="53" cy="0" r="5" fill="#3FB7A6" stroke={GD} strokeWidth="1.500" /></>
+  }
+  return <><path d="M8 0H46" stroke="#071A21" strokeWidth="6" strokeLinecap="round" /><path d="M8 0H46" stroke="#FFF3CF" strokeWidth="3" strokeLinecap="round" /><path d="M38 0L46-8H56L49 0L56 8H46Z" fill={c} stroke={deep} strokeWidth="1.500" strokeLinejoin="round" /></>
+}
+
+/** Emotes: a little drop of lamp oil with a lot of feelings. */
+export function Emote({ id }: { id: string }) {
+  const line = { fill: 'none', stroke: '#2B1A02', strokeWidth: 4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }, tear = '#5CC4F2'
+  const dots = <g fill="#2B1A02"><circle cx="39" cy="57" r="4.500" /><circle cx="61" cy="57" r="4.500" /></g>, happy = <path {...line} d="M33 58q6-8 12 0M55 58q6-8 12 0" />
+  const body = id === 'b_angry' ? '#F2694F' : id === 'c_fire' ? '#FF9A3D' : id === 'a_wow' ? '#FFD98A' : G
+  const face: Record<string, React.ReactNode> = {
+    hi: <>{dots}<path {...line} d="M40 69q10 9 20 0" /><g className="em-hand"><path d="M80 60Q92 52 90 38" fill="none" stroke={GD} strokeWidth="6" strokeLinecap="round" /><circle cx="90" cy="35" r="8" fill={G} stroke={GD} strokeWidth="3" /></g></>,
+    laugh: <>{happy}<path d="M35 66H65Q64 83 50 83T35 66Z" fill="#7A2618" stroke="#2B1A02" strokeWidth="3" /><path d="M41 78Q50 73 59 78Q56 83 50 83T41 78Z" fill="#FF8F7E" /><path d="M24 62q-8 6-4 11q6 1 7-6ZM76 62q8 6 4 11q-6 1-7-6Z" fill={tear} /></>,
+    cry: <><path {...line} d="M33 55q6 6 12 0M55 55q6 6 12 0M41 76q9-9 18 0" /><path d="M34 62h9v28q-5 5-9 0ZM57 62h9v28q-5 5-9 0Z" fill={tear} opacity=".9" /></>,
+    think: <>{dots}<path {...line} d="M33 47l11 3M56 46q6-4 11 0M43 72h13" /><circle cx="37" cy="81" r="7" fill={G} stroke={GD} strokeWidth="3" /><g fill="#EAF4F1"><circle cx="78" cy="30" r="4" /><circle cx="87" cy="17" r="7" /></g></>,
+    a_love: <><g fill="#F0436B"><path d="M39 65C24 55 30 45 39 52C48 45 54 55 39 65ZM61 65C46 55 52 45 61 52C70 45 76 55 61 65Z" /><path className="em-up" d="M84 36C72 28 77 20 84 26C91 20 96 28 84 36Z" /></g><path {...line} d="M39 73q11 9 22 0" /></>,
+    a_wow: <><g fill="#fff" stroke="#2B1A02" strokeWidth="3"><circle cx="38" cy="54" r="8" /><circle cx="62" cy="54" r="8" /></g><circle cx="38" cy="54" r="3" fill="#2B1A02" /><circle cx="62" cy="54" r="3" fill="#2B1A02" /><ellipse cx="50" cy="76" rx="7" ry="9" fill="#7A2618" stroke="#2B1A02" strokeWidth="3" /></>,
+    a_sleep: <><path {...line} d="M33 57q6 5 12 0M55 57q6 5 12 0" /><ellipse cx="50" cy="74" rx="5" ry="4" fill="#7A2618" /><g className="em-up" fill="none" stroke="#EAF4F1" strokeWidth="4.500" strokeLinejoin="round"><path d="M70 32H80L70 44H80M85 12H95L85 25H95" /></g></>,
+    b_angry: <><path {...line} d="M31 46L45 53M69 46L55 53M39 77Q50 67 61 77" />{dots}<g className="em-up" fill="#EAF4F1"><circle cx="18" cy="34" r="7" /><circle cx="11" cy="24" r="5" /><circle cx="82" cy="34" r="7" /><circle cx="89" cy="24" r="5" /></g></>,
+    b_cool: <><path d="M26 50H74V54H72Q71 66 60 66T50 54Q49 66 39 66T28 54H26Z" fill="#111A1F" /><path d="M34 54L40 62M57 54L63 62" stroke="#7FD3D8" strokeWidth="3" /><path {...line} d="M42 75q12 5 18-5" /></>,
+    b_clap: <>{happy}<path {...line} d="M40 68q10 8 20 0" /><g className="em-hand" fill={G} stroke={GD} strokeWidth="3"><ellipse cx="43" cy="85" rx="8" ry="11" transform="rotate(18 43 85)" /><ellipse cx="57" cy="85" rx="8" ry="11" transform="rotate(-18 57 85)" /></g><path d="M50 98v0M22 82l-8-4M78 82l8-4M24 93l-8 3M76 93l8 3" stroke="#EAF4F1" strokeWidth="4" strokeLinecap="round" /></>,
+    c_king: <>{happy}<path {...line} d="M40 70q10 9 20 0" /><path d="M31 32L27 8L40 19L50 3L60 19L73 8L69 32Q50 38 31 32Z" fill="#FFF0BF" stroke={GD} strokeWidth="3" strokeLinejoin="round" /><circle cx="50" cy="24" r="4.500" fill={R} /></>,
+    c_fire: <>{dots}<path {...line} d="M32 48l12 4M68 48l-12 4" /><path d="M38 69H62Q60 81 50 81T38 69Z" fill="#fff" stroke="#2B1A02" strokeWidth="3" /></>,
+  }
+  return <svg className={`emote em-${id}`} viewBox="0 0 100 104" aria-hidden="true">
+    {id === 'c_fire' && <path className="em-up" d="M50-2C60 14 78 16 84 34C90 30 91 24 90 20C102 44 100 94 50 100C0 94-2 44 10 20C9 24 10 30 16 34C22 16 40 14 50-2Z" fill={R} />}
+    <path d="M50 10C62 32 82 42 82 66A32 31 0 0118 66C18 42 38 32 50 10Z" fill={body} stroke={id === 'b_angry' ? '#A33020' : GD} strokeWidth="3.500" /><path d="M31 47Q27 53 26 60" stroke="#fff" strokeWidth="5" strokeLinecap="round" fill="none" opacity=".6" />
+    {face[id]}
+  </svg>
+}
+/** What everybody sees behind the winner. */
+export function Party({ id }: { id: string }) {
+  const n = id === 'b_confetti' ? 34 : id === 'c_lanterns' ? 12 : 5, ink = ['#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF', '#7FD3D8']
+  return <div className={`party ${id}`} aria-hidden="true">{Array.from({ length: n }, (_, i) => <i key={i} style={{ left: `${(i * 61.8) % 96}%`, animationDelay: `${((i * 37) % 100) / 100 * (id === 'c_fireworks' ? 2.4 : 3)}s`, '--k': ink[i % 5], top: id === 'c_fireworks' ? `${6 + (i * 29) % 34}%` : undefined } as React.CSSProperties}>{id === 'c_fireworks' && Array.from({ length: 12 }, (_, j) => <b key={j} style={{ transform: `rotate(${j * 30}deg)` }}><u /></b>)}</i>)}</div>
+}

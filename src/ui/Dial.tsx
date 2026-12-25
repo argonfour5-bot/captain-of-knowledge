@@ -6,14 +6,15 @@ import { t } from '../i18n/ar'
 import { COLORS, DEEP } from './art'
 import { Badge } from './art'
 import { play } from './sound'
+import { lookOf } from '../shop'
+import { ArrowTail } from './shopart'
 
 /** An arrow of light in the captain's colour. It points left, its tip is at 0,0. */
-export const Arrow = ({ c }: { c: number }) => <g>
-  <path d="M8 0H46" stroke="#071A21" strokeWidth="6" strokeLinecap="round" /><path d="M8 0H46" stroke="#FFF3CF" strokeWidth="3" strokeLinecap="round" />
+export const Arrow = ({ c, look }: { c: number; look?: string }) => <g>
+  <ArrowTail id={lookOf(look).arrow} c={COLORS[c]} deep={DEEP[c]} />
   <path d="M0 0L14-7L11 0L14 7Z" fill={COLORS[c]} stroke="#071A21" strokeWidth="1.500" strokeLinejoin="round" />
-  <path d="M38 0L46-8H56L49 0L56 8H46Z" fill={COLORS[c]} stroke={DEEP[c]} strokeWidth="1.500" strokeLinejoin="round" />
 </g>
-export const ArrowIn = ({ c, i }: { c: number; i: number }) => <svg className="arrowin" style={{ animationDelay: `${i * 0.18}s` }} viewBox="-3 -11 62 22" aria-hidden="true"><Arrow c={c} /></svg>
+export const ArrowIn = ({ c, i, look }: { c: number; i: number; look?: string }) => <svg className="arrowin" style={{ animationDelay: `${i * 0.18}s` }} viewBox="-3 -11 62 22" aria-hidden="true"><Arrow c={c} look={look} /></svg>
 
 /** Number answers land on a ship's compass: the closer the guess, the closer the arrow is to the lamp in the middle. */
 export function Dial({ m, ph, fmt }: { m: Board; ph: Extract<Phase, { k: 'est' }>; fmt: (n: number) => string }) {
@@ -28,7 +29,7 @@ export function Dial({ m, ph, fmt }: { m: Board; ph: Extract<Phase, { k: 'est' }
       <circle className="lamp" r="15" fill="#FFE9A8" /><circle r="7" fill="#FFC45C" stroke="#8A5A12" strokeWidth="2" />
       {shots.map((p, i) => {
         const d = Math.abs(ph.replies![p].value! - ans), r = d === 0 ? 0 : 20 + 84 * Math.sqrt(d / far), a = [-32, 212, 148, 32][p]
-        return <g key={p} transform={`rotate(${a}) translate(${r} 0)`}><g className="shot" style={{ animationDelay: `${0.1 + (shots.length - 1 - i) * 0.55}s` }}><Arrow c={P[p].captain} /></g></g>
+        return <g key={p} transform={`rotate(${a}) translate(${r} 0)`}><g className="shot" style={{ animationDelay: `${0.1 + (shots.length - 1 - i) * 0.55}s` }}><Arrow c={P[p].captain} look={P[p].look} /></g></g>
       })}
     </svg>
     <p className="ans"><small>{t('rightIs')}</small>{fmt(ans)} <small>{ph.q.unit}</small></p>

@@ -4,6 +4,7 @@ import { live } from '../live'
 import type { Profile } from '../net/account'
 import { ar } from '../i18n/ar'
 import { Badge, COLORS, Captain, Drop } from './art'
+import { itemName, lookOf } from '../shop'
 import { inApp } from './native'
 import { play, wake } from './sound'
 
@@ -36,23 +37,24 @@ export function SignIn({ first, done, guest, back }: { first: First; done: (p: P
   </main>
 }
 /** Name, captain and balance. */
-export function Me({ p, rank, change, back, out }: { p: Profile; rank: string; change: (p: Profile) => void; back: () => void; out: () => void }) {
+export function Me({ p, rank, change, back, out, shop }: { shop?: () => void; p: Profile; rank: string; change: (p: Profile) => void; back: () => void; out: () => void }) {
   const [api, setApi] = useState<Api | null>(null), [name, setName] = useState(p.name), [cap, setCap] = useState(p.captain), [msg, setMsg] = useState<Key | null>(null), [busy, setBusy] = useState(false), [pass, setPass] = useState('')
   useEffect(() => { import('../net/account').then(setApi, () => setMsg('netFail')) }, [])
   const id = api?.who()
   const save = async () => { setBusy(true); try { change(await api!.rename(name, cap)); setMsg('saved') } catch { setMsg('saveFail') } setBusy(false) }
   const word = async () => { setBusy(true); try { await (await import('../net/fire')).ownerSetPassword(pass); setPass(''); setMsg('passSaved') } catch (e) { setMsg(String((e as { code?: string }).code).includes('recent') ? 'passAgain' : 'saveFail') } setBusy(false) }
   return <main className="room me"><header><h1>{t('myAccount')}</h1><button className="ghost" onClick={back}>{t('menu')}</button></header>
-    <section className="tank"><Drop /><b>{p.oil.toLocaleString('en')}</b><span>{t('oilBalance')}</span></section><p>{t('tankNote')}</p>
+    <section className="tank"><Drop /><b>{p.oil.toLocaleString('en')}</b><span>{t('oilBalance')}</span></section>{shop && <button className="big" onClick={shop}>{t('shop')}</button>}<p>{t('tankNote')}</p>
     <section><dl><div><dt>{t('rank')}</dt><dd>{rank}</dd></div><div><dt>{t('games')}</dt><dd>{p.games}</dd></div><div><dt>{t('wins')}</dt><dd>{p.wins}</dd></div></dl></section>
     <section><label className="field">{t('name')}<input id="myname" value={name} maxLength={14} autoComplete="off" onChange={e => setName(e.target.value.replace(/[<>&"'`\\]/g, ''))} /></label>
-      <fieldset className="crew"><legend>{t('captain')}</legend>{ar.captains.map((n, c) => <label key={c}><input type="radio" name="mycap" checked={cap === c} onChange={() => setCap(c)} /><span style={{ '--c': COLORS[c] } as React.CSSProperties}><Captain c={c} /><b><Badge c={c} />{n}</b></span></label>)}</fieldset>
+      <fieldset className="crew"><legend>{t('captain')}</legend>{ar.captains.map((n, c) => <label key={c}><input type="radio" name="mycap" checked={cap === c} onChange={() => setCap(c)} /><span style={{ '--c': COLORS[c] } as React.CSSProperties}><Captain c={c} look={p.look} /><b><Badge c={c} />{n}</b></span></label>)}</fieldset>
       <button className="big" disabled={busy || !api || !name.trim() || (name === p.name && cap === p.captain)} onClick={save}>{t('keep')}</button></section>
     {msg && <p className="cta" role="status">{t(msg)}</p>}
     <section><p dir="ltr">{id?.mail}</p>{id && !inApp() && <details><summary>{t(id.password ? 'passChange' : 'passForApp')}</summary><p>{t('passNote')}</p><form className="login" onSubmit={e => { e.preventDefault(); void word() }}><input type="password" id="newpass" dir="ltr" autoComplete="new-password" placeholder={t('passNew')} aria-label={t('passNew')} value={pass} onChange={e => setPass(e.target.value)} /><button className="big" disabled={busy || pass.length < 12}>{t('keep')}</button></form></details>}
       <button className="ghost" onClick={() => { void api?.leave(); out() }}>{t('signOut')}</button></section>
   </main>
 }
+export const Title = ({ look }: { look?: string }) => { const id = lookOf(look).title; return id ? <em className="title">{itemName(id)}</em> : null }
 export const bets = () => { const r = live().rules; return [...new Set([r.betA, r.betB, r.betC])].sort((a, b) => a - b) }
 /** Choice of how much oil goes on the match. */
 export function Stake({ value, oil, set, name }: { value: number; oil: number; set: (n: number) => void; name: string }) {

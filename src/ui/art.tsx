@@ -1,3 +1,5 @@
+import { flagOf, lookOf } from '../shop'
+import { Back, Extra, Hat, flagUri, shipParts, type Part } from './shopart'
 export const COLORS = ['#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF']
 export const DEEP = ['#8A5A12', '#8E2A20', '#146B52', '#4B3A9E']
 
@@ -22,10 +24,11 @@ function Cap({ c }: { c: number }) {
     <path d="M50 20l3 9h-6Z" fill={DEEP[c]} /><circle cx="50" cy="19" r="2.6" fill={COLORS[c]} />
   </g>
 }
-export function Captain({ c }: { c: number }) {
+export function Captain({ c, look }: { c: number; look?: string }) {
+  const l = lookOf(look), f = flagOf(l.flag)
   return <svg className="cap" viewBox="0 0 100 100" aria-hidden="true">
     <rect width="100" height="100" fill={DEEP[c]} />
-    <circle cx="50" cy="46" r="38" fill={COLORS[c]} opacity=".22" />
+    {l.back ? <Back id={l.back} /> : <circle cx="50" cy="46" r="38" fill={COLORS[c]} opacity=".22" />}
     {c === 0 && <path d="M20 58C16 28 34 20 50 20S84 28 80 58C82 78 74 92 68 96H32C26 92 18 78 20 58Z" fill="#17505E" />}
     {c === 2 && <g fill="#3A2018"><circle cx="24" cy="54" r="12" /><circle cx="76" cy="54" r="12" /><circle cx="21" cy="68" r="11" /><circle cx="79" cy="68" r="11" /><circle cx="29" cy="42" r="11" /><circle cx="71" cy="42" r="11" /></g>}
     <path d="M12 104C14 84 32 80 50 80S86 84 88 104Z" fill="#0B2F3A" />
@@ -39,23 +42,19 @@ export function Captain({ c }: { c: number }) {
     {c === 1 && <path d="M43 69q7 5 14 0" fill="none" stroke="#F4D9C4" strokeWidth="2.4" strokeLinecap="round" />}
     {c === 3 && <g fill="none" stroke="#F4F1E6" strokeWidth="2.2"><circle cx="41" cy="57" r="7.5" /><circle cx="59" cy="57" r="7.5" /><path d="M48.500 57h3" /></g>}
     {c === 0 && <path d="M26 50C28 72 34 82 50 84C66 82 72 72 74 50L80 62C80 86 64 94 50 94S20 86 20 62Z" fill="#1E6374" />}
-    <Cap c={c} />
+    {l.hat ? <Hat id={l.hat} /> : <Cap c={c} />}{l.extra && <Extra id={l.extra} />}
+    {f && <g><rect x="2" y="75" width="35" height="24" rx="4" fill="#fff" /><image x="3.500" y="76.500" width="32" height="21" preserveAspectRatio="none" href={flagUri(f)} /></g>}
   </svg>
 }
-/** Four different little ships, one for each captain. */
-export function Ship({ c }: { c: number }) {
-  const f = COLORS[c], sail = '#F4F1E6'
-  return <g strokeLinejoin="round">
-    <ellipse cx="0" cy="11" rx="17" ry="3.500" fill="#071A21" opacity=".45" />
-    <path d="M0 5V-20" stroke="#3C2A1C" strokeWidth="2" />
-    {c === 0 && <path d="M2-19C14-13 14-2 13 2H2Z" fill={sail} />}
-    {c === 1 && <><path d="M-12-15H12L9 1H-9Z" fill={sail} /><path d="M-11-9H11" stroke={f} strokeWidth="3" /></>}
-    {c === 2 && <><path d="M2-19L14 2H2Z" fill={sail} /><path d="M-2-14L-11 2H-2Z" fill={f} /></>}
-    {c === 3 && <><path d="M0-20C15-17 15 0 0 2C5-6 5-13 0-20Z" fill={sail} /><path d="M0-20C-10-14-10-2 0 2" fill={f} /></>}
-    <path d="M-16 3H16C15 10 10 12 6 12H-7C-12 12-15 8-16 3Z" fill={f} stroke="#071A21" strokeWidth="1.500" />
-    <path d="M-13 7H13" stroke={DEEP[c]} strokeWidth="1.800" />
-  </g>
+/** Four different little ships, one for each captain, with the sail and flag from the shop. */
+const tone = (v: string | null | undefined, c: number) => (v === 'C' ? COLORS[c] : v === 'D' ? DEEP[c] : v ?? undefined)
+export function Ship({ c, look }: { c: number; look?: string }) {
+  const l = lookOf(look), f = flagOf(l.flag)
+  return <g strokeLinejoin="round"><ellipse cx="0" cy="11" rx="17" ry="3.500" fill="#071A21" opacity=".45" />
+    {shipParts(c, l.sail, !!f).map(([d, fill, stroke, w]: Part, i) => <path key={i} d={d} fill={fill ? tone(fill, c) : 'none'} stroke={tone(stroke, c)} strokeWidth={w} />)}
+    {f && <image x="1" y="-31" width="15" height="10" preserveAspectRatio="none" href={flagUri(f)} />}</g>
 }
+export const ShipPic = ({ c, look }: { c: number; look?: string }) => <svg className="shippic" viewBox="-20 -34 40 50" aria-hidden="true"><Ship c={c} look={look} /></svg>
 export function Lighthouse({ lit }: { lit: boolean }) {
   return <g>
     <path d="M-5 10L-3.400-8H3.400L5 10Z" fill={lit ? '#F7F3E8' : '#3F646C'} />
@@ -75,7 +74,7 @@ export const HELP_ICON = { spyglass: 'M4 14l10-6 3 5-10 6ZM14 8l4-3 3 6-4 2M7 19
 export const Icon = ({ d }: { d: string }) => <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 export const Drop = () => <svg className="drop" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 1C11 6 15 9 15 13A7 6.500 0 011 13C1 9 5 6 8 1Z" fill="#FFC45C" /></svg>
 
-export function Harbor({ c }: { c: number }) {
+export function Harbor({ c, look }: { c: number; look?: string }) {
   return <svg className="harbor" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <defs>
       <linearGradient id="hs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#071A21" /><stop offset="1" stopColor="#1A5563" /></linearGradient>
@@ -89,7 +88,7 @@ export function Harbor({ c }: { c: number }) {
     <path d="M290 164L297 98H317L324 164Z" fill="#F7F3E8" /><path d="M292 146L294.500 124H319.500L322 146Z" fill="#D9503F" />
     <rect x="297" y="76" width="20" height="20" rx="2" fill="#FFE9A8" /><path d="M290 76L307 58L324 76Z" fill="#D9503F" /><path d="M289 98H325" stroke="#0A2730" strokeWidth="6" strokeLinecap="round" />
     <path d="M0 204C50 192 90 214 150 202S260 194 400 208V300H0Z" fill="#0F3B47" />
-    <g className="bob"><g transform="translate(118 200) scale(3.100)"><Ship c={c} /></g></g>
+    <g className="bob"><g transform="translate(118 200) scale(3.100)"><Ship c={c} look={look} /></g></g>
     <path d="M0 236C60 222 110 246 180 232S310 226 400 240V300H0Z" fill="#0B2F3A" /><path d="M0 264C70 254 130 274 210 262S330 256 400 268V300H0Z" fill="#092730" />
   </svg>
 }

@@ -24,6 +24,10 @@ import { OwnerGate } from './OwnerGate'
 import { Me, SignIn, Stake } from './Account'
 import type { Change, Profile } from '../net/account'
 import { FIREBASE } from '../net/project'
+import { Shop } from './Shop'
+import { Title } from './Account'
+import { Emote, Party } from './shopart'
+import { FREE, ITEMS, botLook, emoteOf, lookOf } from '../shop'
 
 const clock: Clock = { now: () => performance.now(), sleep: ms => new Promise(r => setTimeout(r, ms)) }
 /** Only for the private preview. In the real game the panel opens after the owner signs in, and the server checks him again. */
@@ -41,7 +45,7 @@ async function pullLive() {
     setLive(JSON.parse(s)); lastLive = s; refreshSea(); localStorage.setItem(LIVE_COPY, s)
   } catch { /* offline: the last copy is used */ }
 }
-interface Save { name: string; captain: number; level: Level; rivals: number; games: number; wins: number; xp: number; muted: boolean; music: boolean; owner?: boolean; signed?: boolean; guest?: boolean; oil?: number; seen: string[]; taught: boolean; view: View; quiet: boolean }
+interface Save { name: string; captain: number; level: Level; rivals: number; games: number; wins: number; xp: number; muted: boolean; music: boolean; owner?: boolean; signed?: boolean; guest?: boolean; oil?: number; look?: string; seen: string[]; taught: boolean; view: View; quiet: boolean }
 const FRESH: Save = { name: '', captain: 0, level: 'easy', rivals: 2, games: 0, wins: 0, xp: 0, muted: false, music: true, seen: [], taught: false, view: 'globe', quiet: false }
 const KEY = 'captain-of-knowledge'
 const load = (): Save => { try { return { ...FRESH, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return FRESH } }
@@ -78,10 +82,10 @@ export function App() {
   const set = live()
   set.colors.slice(5).forEach((c, i) => { COLORS[i] = c })
   // The account. The server holds it; this phone keeps a copy to show while it loads.
-  const [me, setMe] = useState<Profile | null>(null), [page, setPage] = useState<'sign' | 'me' | null>(null), [bet, setBet] = useState(0), [gain, setGain] = useState<string | null>(null), [tick, setTick] = useState(0)
-  const took = (p: Profile) => { setMe(p); put({ signed: true, guest: false, name: p.name, captain: p.captain, xp: p.xp, games: p.games, wins: p.wins, oil: p.oil }) }
+  const [me, setMe] = useState<Profile | null>(null), [page, setPage] = useState<'sign' | 'me' | 'shop' | null>(null), [bet, setBet] = useState(0), [gain, setGain] = useState<string | null>(null), [tick, setTick] = useState(0)
+  const took = (p: Profile) => { setMe(p); put({ signed: true, guest: false, name: p.name, captain: p.captain, xp: p.xp, games: p.games, wins: p.wins, oil: p.oil, look: p.look }) }
   const first = { name: save.name.trim(), captain: save.captain, xp: save.xp, games: save.games, wins: save.wins }
-  const signedOut = () => { setMe(null); setPage(null); setBet(0); put({ signed: false, oil: undefined, xp: 0, games: 0, wins: 0 }) }
+  const signedOut = () => { setMe(null); setPage(null); setBet(0); put({ signed: false, oil: undefined, look: undefined, xp: 0, games: 0, wins: 0 }) }
   useEffect(() => {
     if (OWNER_PREVIEW || !save.signed) return
     let on = true
@@ -95,7 +99,7 @@ export function App() {
     if (seen) put({ seen })
     if (!save.signed) { setGain(live().features.accounts && !OWNER_PREVIEW ? t('gainGuest', { n: c.oil! }) : null); return setSave(s => ({ ...s, games: s.games + 1, wins: s.wins + c.wins!, xp: s.xp + c.xp! })) }
     setGain(t('gain', { n: c.oil! }))
-    void import('../net/account').then(a => a.result(c)).then(p => { if (p) took(p) }, () => { /* kept on the phone and sent later */ })
+    void import('../net/account').then(async a => { const p = await a.result(c); if (p) took(p); else setTimeout(() => void a.deliver().then(q => { if (q) took(q) }), 50000) }).catch( () => { /* kept on the phone and sent later */ })
   }
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private mode */ } setSound(!save.muted, save.music && !save.muted) }, [save])
   useEffect(() => () => game.current?.m.stop(), [])
@@ -108,7 +112,7 @@ export function App() {
     const h = new Human(draw), rng = seeded(crypto.getRandomValues(new Uint32Array(1))[0])
     const others = [0, 1, 2, 3].filter(c => c !== save.captain).slice(0, save.rivals)
     const name = save.name.trim().slice(0, 14) || t('yourName')
-    const m = new Match([{ name, captain: save.captain, bot: false, agent: h }, ...others.map(c => ({ name: ar.captains[c], captain: c, bot: true, agent: bot(save.level, rng, clock) }))], bank(), rng, clock, () => { if (game.current?.m === m) draw() }, CONFIG, save.seen)
+    const m = new Match([{ name, captain: save.captain, look: save.look, bot: false, agent: h }, ...others.map(c => ({ name: ar.captains[c], captain: c, look: botLook(rng), bot: true, agent: bot(save.level, rng, clock) }))], bank(), rng, clock, () => { if (game.current?.m === m) draw() }, CONFIG, save.seen)
     game.current = { m, h }; setAsk(false); draw()
     void m.run().then(ok => {
       if (!ok) return
@@ -117,7 +121,7 @@ export function App() {
     })
   }
   const dice = () => seeded(crypto.getRandomValues(new Uint32Array(1))[0])
-  const who = () => ({ name: save.name.trim().slice(0, 14) || ar.captains[save.captain], captain: save.captain })
+  const who = () => ({ name: save.name.trim().slice(0, 14) || ar.captains[save.captain], captain: save.captain, look: save.look ?? '' })
   const paid = useRef(-1), ended = useRef(-1)
   const leaveRoom = (err: Key | null = null) => { paid.current = ended.current = -1; room.current?.stop(); room.current = null; setAsk(false); setBusy(false); setError(err); if (location.hash) history.replaceState(null, '', location.pathname + location.search); draw() }
   const openRoom = async () => {
@@ -197,12 +201,13 @@ export function App() {
     {OWNER_PREVIEW && panel && <Owner local={OWNER_PREVIEW} save={saveLive} back={() => setPanel(false)} />}
     {!OWNER_PREVIEW && panel && <OwnerGate known={() => put({ owner: true })} back={() => { lastLive = ''; setPanel(false); setTick(n => n + 1) }} />}
     {!panel && !g && !r && signing && <SignIn first={first} done={p => { took(p); setPage(null) }} guest={must ? undefined : () => { put({ guest: true }); setPage(null) }} />}
-    {!panel && !g && !r && page === 'me' && me && <Me p={me} rank={rankOf(me.xp)} change={took} back={() => setPage(null)} out={signedOut} />}
-    {!panel && !g && !r && gate === null && !signing && page === null && <Home save={save} put={put} me={me} busy={busy} error={error} bet={bet} setBet={setBet} account={OWNER_PREVIEW || !set.features.accounts ? undefined : () => setPage(save.signed ? (me ? 'me' : null) : 'sign')} took={took} start={() => (save.taught ? void start() : setHelp(true))} help={() => setHelp(true)} friends={() => { wake(); play('tap'); setError(null); setGate('') }} lay={lay} owner={OWNER_PREVIEW || save.owner ? () => setPanel(true) : undefined} secret={() => setPanel(true)} />}
+    {!panel && !g && !r && page === 'me' && me && <Me p={me} rank={rankOf(me.xp)} change={took} back={() => setPage(null)} out={signedOut} shop={set.features.shop ? () => setPage('shop') : undefined} />}
+    {!panel && !g && !r && !signing && page === 'shop' && <Shop me={me} captain={save.captain} took={took} sign={OWNER_PREVIEW || !set.features.accounts || save.signed ? undefined : () => setPage('sign')} back={() => setPage(null)} />}
+    {!panel && !g && !r && gate === null && !signing && page === null && <Home shop={set.features.shop ? () => { wake(); play('tap'); setPage('shop') } : undefined} save={save} put={put} me={me} busy={busy} error={error} bet={bet} setBet={setBet} account={OWNER_PREVIEW || !set.features.accounts ? undefined : () => setPage(save.signed ? (me ? 'me' : null) : 'sign')} took={took} start={() => (save.taught ? void start() : setHelp(true))} help={() => setHelp(true)} friends={() => { wake(); play('tap'); setError(null); setGate('') }} lay={lay} owner={OWNER_PREVIEW || save.owner ? () => setPanel(true) : undefined} secret={() => setPanel(true)} />}
     {!r && !signing && gate !== null && <Gate key={gate} code={gate} busy={busy} error={error} open={openRoom} join={joinRoom} back={() => { leaveRoom(); setGate(null) }} />}
     {!g && r?.host && <HostLobby table={table} room={r.host} code={r.code} go={startRoom} back={() => { leaveRoom(); setGate('') }} />}
     {!g && r?.guest && <GuestLobby table={table} room={r.guest} back={() => { leaveRoom(); setGate('') }} />}
-    {g && (g.m.state.phase.k === 'end' ? <End m={g.m} me={g.me} gain={gain} table={r ? table : undefined} again={r?.guest ? null : r ? startRoom : () => void start()} menu={() => (r ? setAsk(true) : quit())} lay={lay} /> : <Table key={g.m.homes.join() + g.m.state.players[0].name} m={g.m} req={g.req} me={g.me} skip={g.skip} waiting={g.waiting} room={g.talk} lay={lay} leave={() => setAsk(true)} muted={save.muted} mute={() => put({ muted: !save.muted })} view={save.view} setView={view => put({ view })} quiet={save.quiet} setQuiet={quiet => put({ quiet })} />)}
+    {g && (g.m.state.phase.k === 'end' ? <End m={g.m} me={g.me} gain={gain} table={r ? table : undefined} again={r?.guest ? null : r ? startRoom : () => void start()} menu={() => (r ? setAsk(true) : quit())} lay={lay} /> : <Table faces={ITEMS.filter(i => i.shelf === 'emote' && (FREE.includes(i.id) || me?.own.includes(i.id))).map(i => i.id)} key={g.m.homes.join() + g.m.state.players[0].name} m={g.m} req={g.req} me={g.me} skip={g.skip} waiting={g.waiting} room={g.talk} lay={lay} leave={() => setAsk(true)} muted={save.muted} mute={() => put({ muted: !save.muted })} view={save.view} setView={view => put({ view })} quiet={save.quiet} setQuiet={quiet => put({ quiet })} />)}
     {r?.guest?.status === 'lost' && <p className="lost" role="status">{t('lost')}</p>}
     {help && <Dialog title={t('how')} close={() => setHelp(false)}>
       <ol className="how">{(['h1', 'h2', 'h3', 'h4'] as const).map((k, i) => <li key={k}><Icon d={['M3 16q4-5 9 0t9 0M12 4v7M9 8l3 3 3-3', 'M12 3v13M12 4l7 10h-7M4 18h16l-3 3H7Z', 'M5 4v17M5 5h13l-3 4 3 4H5', 'M12 3l2.700 6 6.300.600-4.800 4.200 1.500 6.200L12 16.700 6.300 20l1.500-6.200L3 9.600 9.300 9Z'][i]} /><div><b>{t(k)}</b><p>{t(`${k}t`, k === 'h1' ? { a: rule.shareA, b: rule.shareB, c: rule.shareC } : { h: rule.home, n: rule.normal, p: rule.pearl, c: rule.chain })}</p></div></li>)}</ol>
@@ -218,14 +223,14 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   return <dialog ref={ref} onClose={close} onClick={e => { if (e.target === ref.current) close() }}><div className="inner"><header><h2>{title}</h2><button className="icon" aria-label={t('close')} onClick={close}><Icon d={X} /></button></header>{children}</div></dialog>
 }
 
-function Home({ me, busy, error, bet, setBet, account, took, save, put, start, help, friends, lay, owner, secret }: { me: Profile | null; busy: boolean; error: Key | null; bet: number; setBet: (n: number) => void; account?: () => void; took: (p: Profile) => void; secret: () => void; save: Save; lay: Layout; friends: () => void; owner?: () => void; put: (p: Partial<Save>) => void; start: () => void; help: () => void }) {
+function Home({ shop, me, busy, error, bet, setBet, account, took, save, put, start, help, friends, lay, owner, secret }: { shop?: () => void; me: Profile | null; busy: boolean; error: Key | null; bet: number; setBet: (n: number) => void; account?: () => void; took: (p: Profile) => void; secret: () => void; save: Save; lay: Layout; friends: () => void; owner?: () => void; put: (p: Partial<Save>) => void; start: () => void; help: () => void }) {
   const set = useLive(), taps = useRef<number[]>([])
   const tap = () => { const n = Date.now(); taps.current = [...taps.current.filter(x => n - x < 3000), n]; if (taps.current.length >= 5) { taps.current = []; secret() } }
   return <main className="home">
-    <div className="poster"><Harbor c={save.captain} /><h1 onClick={tap}>{t('title')}</h1><p>{t('tagline')}</p></div>
+    <div className="poster"><Harbor c={save.captain} look={save.look} /><h1 onClick={tap}>{t('title')}</h1><p>{t('tagline')}</p></div>
     <div className="setup">
       {set.notice && <p className="notice">{set.notice}</p>}
-      {save.signed ? <button className="card" onClick={account}><Captain c={save.captain} /><span><b>{save.name}</b><small>{rankOf(save.xp)}</small></span><strong><Drop />{(save.oil ?? 0).toLocaleString('en')}</strong></button> : <>
+      {save.signed ? <button className="card" onClick={account}><Captain c={save.captain} look={save.look} /><span><b>{save.name}</b><small>{rankOf(save.xp)} <Title look={save.look} /></small></span><strong><Drop />{(save.oil ?? 0).toLocaleString('en')}</strong></button> : <>
       <fieldset className="crew"><legend>{t('captain')}</legend>{ar.captains.map((n, c) => <label key={c}><input type="radio" name="cap" id={`cap${c}`} checked={save.captain === c} onChange={() => { wake(); play('tap'); put({ captain: c }) }} /><span style={{ '--c': COLORS[c] } as React.CSSProperties}><Captain c={c} /><b><Badge c={c} />{n}</b></span></label>)}</fieldset>
       <label className="name">{t('name')}<input id="nick" value={save.name} maxLength={14} placeholder={t('yourName')} autoComplete="off" onChange={e => put({ name: e.target.value.replace(/[<>&"'`\\]/g, '') })} /></label>
       </>}
@@ -237,6 +242,7 @@ function Home({ me, busy, error, bet, setBet, account, took, save, put, start, h
       {me && set.features.bets && <Stake name="solo" value={bet} oil={me.oil} set={setBet} />}{bet > 0 && <p className="tip">{t('betSolo', { n: bet, m: bet + Math.round(bet * ({ easy: set.rules.betEasy, medium: set.rules.betMedium, hard: set.rules.betHard }[save.level]) / 100) })}</p>}
       {error === 'payFail' && <p className="oops" role="alert">{t('payFail')}</p>}
       <div className="two"><button className="big" disabled={busy} onClick={start}>{t(busy ? 'connecting' : 'playAlone')}</button>{set.features.friends && <button className="big hot" onClick={friends}>{t('friends')}</button>}</div>
+      {shop && <button className="shopbtn" onClick={shop}><Icon d="M4 9h16l-1.500 11h-13ZM8 9V7a4 4 0 018 0v2" />{t('shop')}<small>{t('shopLine')}</small></button>}
       <div className="foot"><button className="link" onClick={help}>{t('how')}</button><button className="link" onClick={lay.flip}>{t(lay.land ? 'turnTall' : 'turnLand')}</button><button className="link" onClick={() => { wake(); put({ music: !save.music }) }}>{t(save.music ? 'musicOff' : 'musicOn')}</button>{account && !save.signed && <button className="link" onClick={account}>{t('signIn')}</button>}{owner && <button className="link" onClick={owner}>{t('owner')}</button>}<span>{t('rank')}: <b>{rankOf(save.xp)}</b></span><span>{t('wins')}: <b>{t('outOf', { n: save.wins, m: save.games })}</b></span></div>
       <small className="draft">{t('draft')}</small>
     </div>
@@ -250,7 +256,7 @@ function Gift({ me, took }: { me: Profile; took: (p: Profile) => void }) {
   const go = async () => { wake(); setState('busy'); try { took(await (await import('../net/account')).gift()); play('taken') } catch { setState('later') } }
   return <button className="gift" disabled={state !== 'ask'} onClick={go}><Drop />{t(state === 'later' ? 'giftLater' : 'gift', { n })}</button>
 }
-function Table({ lay, m, req, me, skip, waiting, room, leave, muted, mute, view, setView, quiet, setQuiet }: { lay: Layout; m: Board; req: Req | null; me: number; skip: () => void; waiting: boolean; room?: Talk; leave: () => void; muted: boolean; mute: () => void; view: View; setView: (v: View) => void; quiet: boolean; setQuiet: (v: boolean) => void }) {
+function Table({ faces, lay, m, req, me, skip, waiting, room, leave, muted, mute, view, setView, quiet, setQuiet }: { faces: string[]; lay: Layout; m: Board; req: Req | null; me: number; skip: () => void; waiting: boolean; room?: Talk; leave: () => void; muted: boolean; mute: () => void; view: View; setView: (v: View) => void; quiet: boolean; setQuiet: (v: boolean) => void }) {
   const chat = useChat(m, room), [talk, setTalk] = useState(false), [read, setRead] = useState(0), [bubble, setBubble] = useState<{ from: number; text: string } | null>(null)
   const newest = chat.lines[chat.lines.length - 1], set = useLive()
   useEffect(() => { if (newest && newest.from !== me && !quiet) play('chat') }, [newest?.id])
@@ -281,8 +287,8 @@ function Table({ lay, m, req, me, skip, waiting, room, leave, muted, mute, view,
       <button className="icon" aria-label={t(muted ? 'unmute' : 'mute')} onClick={mute}><Icon d={muted ? 'M4 9v6h4l5 4V5L8 9ZM17 9l5 6M22 9l-5 6' : 'M4 9v6h4l5 4V5L8 9ZM17 8q3 4 0 8M20 5q5 7 0 14'} /></button></span>
     </div>
     <div className={`crewbar${P.length > 3 ? " four" : ""}`} style={lay.land ? undefined : { gridTemplateColumns: `repeat(${P.length},minmax(0,1fr))` }}>{P.map(p => <div key={p.id} className={`seat${s.turn === p.id ? ' turn' : ''}`} style={{ '--c': COLORS[p.captain] } as React.CSSProperties}>
-      <Captain c={p.captain} /><div><b><Badge c={p.captain} /><span>{p.name}</span></b><p><strong key={m.score(p.id)}>{m.score(p.id)}</strong><span className="oil" aria-label={`${t('oil')} ${p.oil}`}><Drop />{p.oil}</span></p></div>
-      {bubble?.from === p.id && !talk && <span className="bubble" dir="auto">{bubble.text}</span>}
+      <Captain c={p.captain} look={p.look} /><div><b><Badge c={p.captain} /><span>{p.name}</span></b><p><strong key={m.score(p.id)}>{m.score(p.id)}</strong><span className="oil" aria-label={`${t('oil')} ${p.oil}`}><Drop />{p.oil}</span></p></div>
+      {bubble?.from === p.id && !talk && (emoteOf(bubble.text) ? <span className="bubble face"><Emote id={emoteOf(bubble.text)!} /></span> : <span className="bubble" dir="auto">{bubble.text}</span>)}
     </div>)}</div>
     <div className="water"><World m={m} options={options} chosen={sel} onPick={choose} view={view} setView={setView} turned={lay.turned} me={me} /></div>
     <div className={`dock${['claim', 'target', 'news'].includes(ph.k) ? '' : ' idle'}`}>
@@ -294,7 +300,7 @@ function Table({ lay, m, req, me, skip, waiting, room, leave, muted, mute, view,
         <div className="two">{sel !== null && <button className="big hot" onClick={() => { play('sail'); if (req?.k === 'target') req.done({ island: sel, stake }) }}>{t('go')}</button>}<button className="ghost" onClick={() => { if (req?.k === 'target') req.done(null) }}>{t('rest')}</button></div></>}
       {ph.k === 'news' && <p className="news">{t((ph.key === 'rest' ? 'rest_' : ph.key) as Key, vars(ph))}</p>}
     </div>
-    {talk && <ChatPanel m={m} me={me} bots={!room} chat={chat} close={() => setTalk(false)} hidden={quiet} setHidden={setQuiet} />}
+    {talk && <ChatPanel faces={faces} m={m} me={me} bots={!room} chat={chat} close={() => setTalk(false)} hidden={quiet} setHidden={setQuiet} />}
     {ph.k === 'banner' && <div className="banner" onClick={skip}><div>{ph.step === 'challenge' && <small>{t('night', { n: ph.night + 1, m: CONFIG.nights })}</small>}<h2>{t(ph.step)}</h2><p>{ph.step === 'challenge' && ph.night === CONFIG.nights - 1 ? t('lastNight', { n: CONFIG.points.lastNight }) : t(`${ph.step}Note`)}</p></div></div>}
     {(ph.k === 'mcq' || ph.k === 'est') && <Question m={m} ph={ph} req={req} me={me} waiting={waiting} onNext={() => { play('tap'); skip() }} />}
   </main>
@@ -305,8 +311,8 @@ function End({ gain, table, m, me: my, again, menu }: { gain: string | null; tab
   const mo = m.state.moments.filter(x => x.island !== null).sort((a, b) => b.swing - a.swing)[0]
   useEffect(() => { if (win.id === my) play('win'); else play('lose') }, [])
   return <main className="end">
-    <header style={{ '--c': COLORS[win.captain] } as React.CSSProperties}><Captain c={win.captain} /><h1>{win.id === my ? t('winYou') : t('winOther', { p: win.name })}</h1></header>
-    <ol className="ranks">{order.map((id, i) => { const p = P[id], a = m.parts(id); return <li key={id} style={{ '--c': COLORS[p.captain] } as React.CSSProperties}><i>{i + 1}</i><Captain c={p.captain} /><div><b><Badge c={p.captain} />{p.name}</b><small>{Math.round(m.owned(id).length / 33 * 100)}% {t('world')} · {t('lights')} {a.lands} · {t('chain')} {a.chain} · {t('oilPts')} {a.oil}{a.bonus ? ` · ${t('bonus')} ${a.bonus}` : ''}</small></div><strong>{m.score(id)}</strong></li> })}</ol>
+    <header style={{ '--c': COLORS[win.captain] } as React.CSSProperties}>{lookOf(win.look).win && <Party id={lookOf(win.look).win!} />}<Captain c={win.captain} look={win.look} /><h1>{win.id === my ? t('winYou') : t('winOther', { p: win.name })}</h1></header>
+    <ol className="ranks">{order.map((id, i) => { const p = P[id], a = m.parts(id); return <li key={id} style={{ '--c': COLORS[p.captain] } as React.CSSProperties}><i>{i + 1}</i><Captain c={p.captain} look={p.look} /><div><b><Badge c={p.captain} />{p.name}<Title look={p.look} /></b><small>{Math.round(m.owned(id).length / 33 * 100)}% {t('world')} · {t('lights')} {a.lands} · {t('chain')} {a.chain} · {t('oilPts')} {a.oil}{a.bonus ? ` · ${t('bonus')} ${a.bonus}` : ''}</small></div><strong>{m.score(id)}</strong></li> })}</ol>
     <div className="endmap"><World m={m} options={[]} chosen={null} onPick={() => {}} view="flat" fixed /></div>
     <dl><div><dt>{t('accuracy')}</dt><dd>{t('outOf', { n: me.correct, m: me.asked })}</dd></div><div><dt>{t('bestCat')}</dt><dd>{best ? t(best) : t('noBest')}</dd></div>
       {mo && <div className="wide"><dt>{t('turning')}</dt><dd>{t(mo.key as Key, { p: P[mo.player].name, o: mo.other === null ? '' : P[mo.other].name, i: ar.islands[mo.island!], n: '', h: CONFIG.points.held, x: CONFIG.points.homeHit })}</dd></div>}</dl>

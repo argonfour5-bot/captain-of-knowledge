@@ -47,7 +47,7 @@ export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Ex
       const gone = ph.hidden[me]?.includes(i) && !over
       const state = over ? (i === ph.q.right ? 'right' : ph.players.some(p => ph.replies![p].value === i) ? 'wrong' : 'dull') : mine === i ? 'mine' : ''
       return <button key={o} className={state} disabled={gone || req?.k !== 'answer'} style={gone ? { visibility: 'hidden' } : undefined} onClick={() => { if (req?.k === 'answer') { play('arrow'); setMine(i); req.done(i) } }}>
-        <span>{o}</span><em>{over && ph.players.filter(p => ph.replies![p].value === i).map((p, n) => <ArrowIn key={p} c={P[p].captain} i={n} />)}{!over && mine === i && <ArrowIn c={P[me].captain} i={0} />}{over && i === ph.q.right && <Icon d="M5 13l5 5L19 7" />}{state === 'wrong' && <Icon d="M6 6l12 12M18 6L6 18" />}</em>
+        <span>{o}</span><em>{over && ph.players.filter(p => ph.replies![p].value === i).map((p, n) => <ArrowIn key={p} look={P[p].look} c={P[p].captain} i={n} />)}{!over && mine === i && <ArrowIn look={P[me].look} c={P[me].captain} i={0} />}{over && i === ph.q.right && <Icon d="M5 13l5 5L19 7" />}{state === 'wrong' && <Icon d="M6 6l12 12M18 6L6 18" />}</em>
       </button>
     })}</div>}
 
@@ -65,8 +65,8 @@ export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Ex
       {ph.k === 'mcq' && guess !== undefined && winner.length === 1 && <b>{guess === winner[0] ? t('guessOk') : t('guessNo')}. </b>}{q.fact}</p><button disabled={waiting} onClick={onNext}>{t(waiting ? 'waitAll' : 'next')}</button></div>
       : <footer>
         {ctx && tools.map(h => <button key={h} className="tool" disabled={!ctx.can(h)} onClick={() => { play('helper'); ctx.use(h) }}><Icon d={HELP_ICON[h]} /><span>{t(h)}<small>{t(`${h}Note`, { n: CONFIG.hourglassMs / 1000 })}</small></span><span className="cost">{CONFIG.helperCost[h]}<Drop /></span></button>)}
-        {req?.k === 'guess' && <div className="guess"><p>{t('guess')}</p>{[req.a, req.b].map(p => <button key={p} style={{ borderColor: COLORS[P[p].captain] }} onClick={() => { play('tap'); req.done(p) }}><Captain c={P[p].captain} />{P[p].name}</button>)}</div>}
-        {!ctx && req?.k !== 'guess' && <div className="wait">{guess !== undefined ? t('guessed', { p: P[guess].name }) : mine !== null ? t('answered') : ''}<span>{ph.players.map(p => <i key={p} className={ph.done.includes(p) ? 'in' : ''}><Captain c={P[p].captain} /></i>)}</span></div>}
+        {req?.k === 'guess' && <div className="guess"><p>{t('guess')}</p>{[req.a, req.b].map(p => <button key={p} style={{ borderColor: COLORS[P[p].captain] }} onClick={() => { play('tap'); req.done(p) }}><Captain c={P[p].captain} look={P[p].look} />{P[p].name}</button>)}</div>}
+        {!ctx && req?.k !== 'guess' && <div className="wait">{guess !== undefined ? t('guessed', { p: P[guess].name }) : mine !== null ? t('answered') : ''}<span>{ph.players.map(p => <i key={p} className={ph.done.includes(p) ? 'in' : ''}><Captain c={P[p].captain} look={P[p].look} /></i>)}</span></div>}
       </footer>}
   </section>
 }
