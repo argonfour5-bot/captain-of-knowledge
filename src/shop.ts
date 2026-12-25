@@ -1,0 +1,61 @@
+// The shop: what is sold, for how much oil, and how a captain's look travels between phones.
+// Nothing here changes the match: every item is only for the eyes.
+// The first letter of an id is its price step (a, b, c, d). The database rules read the same letter, so a price cannot be cheated.
+import { KEYS, t, type Key } from './i18n/ar'
+import { live } from './live'
+
+export const SLOTS = ['hat', 'extra', 'back', 'flag', 'sail', 'arrow', 'title', 'win'] as const
+export type Slot = (typeof SLOTS)[number]
+export type Shelf = Slot | 'emote'
+export const SHELVES: Shelf[] = ['hat', 'extra', 'back', 'flag', 'emote', 'sail', 'arrow', 'title', 'win']
+export interface Item { id: string; shelf: Shelf }
+
+/** Flags of the countries that speak the game's three languages. More come with each new language. */
+export const FLAGS = 'LB SA AE EG JO SY IQ PS KW QA BH OM YE LY TN DZ MA SD SO DJ KM MR PT BR AO MZ CV GW ST TL US GB CA AU NZ IE ZA NG GH KE JM PH SG'.split(' ')
+const IDS: Record<Shelf, string> = {
+  hat: 'a_bandana a_beanie b_straw b_party b_chef c_tricorn c_diver d_crown',
+  extra: 'a_shades a_rose b_monocle b_medal c_parrot c_cat',
+  back: 'a_dawn a_palm b_stars b_waves c_aurora d_rays',
+  flag: FLAGS.map(f => `a_f${f.toLowerCase()}`).join(' '),
+  emote: 'hi laugh cry think a_love a_wow a_sleep b_angry b_cool b_clap c_king c_fire',
+  sail: 'a_stripes a_sun b_moon b_fish c_star d_goldsail',
+  arrow: 'a_feather b_bolt b_bone c_comet d_trident',
+  title: 'a_t1 a_t2 a_t3 b_t4 b_t5 b_t6 c_t7 d_t8',
+  win: 'b_confetti c_fireworks c_lanterns',
+}
+export const ITEMS: Item[] = SHELVES.flatMap(shelf => IDS[shelf].split(' ').map(id => ({ id, shelf })))
+const BY = new Map(ITEMS.map(i => [i.id, i]))
+export const known = (id: string) => BY.has(id)
+export const FREE = ITEMS.filter(i => !/^[abcd]_/.test(i.id)).map(i => i.id)
+export const flagOf = (id?: string) => (id?.startsWith('a_f') && BY.get(id)?.shelf === 'flag' ? id.slice(3).toUpperCase() : undefined)
+export const price = (id: string) => { const r = live().rules; return ({ a: r.priceA, b: r.priceB, c: r.priceC, d: r.priceD } as Record<string, number>)[/^([abcd])_/.exec(id)?.[1] ?? ''] ?? 0 }
+let lands: Intl.DisplayNames | null = null
+export function itemName(id: string): string {
+  const f = flagOf(id)
+  if (f) { try { return (lands ??= new Intl.DisplayNames(['ar'], { type: 'region' })).of(f) ?? f } catch { return f } }
+  const k = `i_${id}` as Key; return KEYS.includes(k) ? t(k) : id
+}
+
+export type Look = Partial<Record<Slot, string>>
+const seen = new Map<string, Look>()
+/** Reads a look written as "d_crown,a_flb". Anything unknown is dropped, so another phone can never send something strange. */
+export function lookOf(s?: string): Look {
+  if (typeof s !== 'string' || !s || s.length > 140) return {}
+  const old = seen.get(s); if (old) return old
+  const out: Look = {}
+  for (const id of s.split(',')) { const i = BY.get(id); if (i && i.shelf !== 'emote') out[i.shelf] = id }
+  if (seen.size > 300) seen.clear()
+  seen.set(s, out); return out
+}
+export const lookText = (l: Look) => SLOTS.map(s => l[s]).filter(Boolean).join(',')
+export const tidy = (s: unknown) => (typeof s === 'string' ? lookText(lookOf(s)) : '')
+/** Computer captains dress up a little too. */
+export function botLook(rnd: () => number): string {
+  if (!live().features.shop) return ''
+  const l: Look = {}
+  for (const s of ['hat', 'extra', 'back', 'sail', 'arrow'] as const) if (rnd() < 0.35) { const all = ITEMS.filter(i => i.shelf === s); l[s] = all[Math.floor(rnd() * all.length)].id }
+  return lookText(l)
+}
+/** An emote travels in the chat as "[[laugh]]". */
+export const emoteText = (id: string) => `[[${id}]]`
+export const emoteOf = (s: string) => { const id = /^\[\[([a-z_]{2,12})\]\]$/.exec(s)?.[1]; return id && BY.get(id)?.shelf === 'emote' ? id : undefined }

@@ -15,17 +15,18 @@ export const RULES = {
   chain: [20, 0, 500], oil: [10, 0, 200], held: [50, 0, 1000], homeHit: [100, 0, 1000], lastNight: [100, 0, 1000], spyglass: [2, 0, 8], hourglass: [1, 0, 8], extraSec: [6, 2, 20],
   maxStake: [3, 1, 5], oilRight: [1, 0, 3], oilGuess: [1, 0, 3], fogOil: [1, 0, 5], reefDiff: [3, 1, 4], revealSec: [6, 3, 15], easyPct: [62, 20, 100], mediumPct: [80, 20, 100], hardPct: [95, 20, 100],
   welcome: [100, 0, 500], daily: [20, 0, 200], place1: [15, 0, 100], place2: [8, 0, 100], place3: [4, 0, 100], place4: [2, 0, 100], betA: [10, 1, 100], betB: [25, 1, 100], betC: [50, 1, 100], betEasy: [50, 0, 200], betMedium: [100, 0, 200], betHard: [150, 0, 200],
+  priceA: [40, 1, 2000], priceB: [100, 1, 2000], priceC: [250, 1, 5000], priceD: [600, 1, 5000],
 } as const
 /** How the panel groups the numbers. */
 export const GROUPS = {
   war: ['nights', 'shareA', 'shareB', 'shareC', 'tideSec', 'answerSec', 'targetSec', 'revealSec', 'reefDiff'], points: ['home', 'normal', 'reef', 'pearl', 'chain', 'oil', 'held', 'homeHit', 'lastNight'],
   matchOil: ['startOil', 'maxOil', 'maxStake', 'oilRight', 'oilGuess', 'fogOil', 'spyglass', 'hourglass', 'extraSec'], bots: ['easyPct', 'mediumPct', 'hardPct'],
-  tank: ['welcome', 'daily', 'place1', 'place2', 'place3', 'place4', 'betA', 'betB', 'betC', 'betEasy', 'betMedium', 'betHard'],
+  tank: ['welcome', 'daily', 'place1', 'place2', 'place3', 'place4', 'betA', 'betB', 'betC', 'betEasy', 'betMedium', 'betHard'], shop: ['priceA', 'priceB', 'priceC', 'priceD'],
 } as const satisfies Record<string, readonly string[]>
 /** The colours the owner can change: five of the screens, then one for each captain. */
 export const COLOR_DEFAULTS = ['#071A21', '#0B2F3A', '#FFC45C', '#FF6B57', '#62DDB4', '#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF']
 export type Rule = keyof typeof RULES
-export const FEATURES = ['chat', 'freeText', 'friends', 'vibration', 'accounts', 'mustSign', 'bets'] as const
+export const FEATURES = ['chat', 'freeText', 'friends', 'vibration', 'accounts', 'mustSign', 'bets', 'shop'] as const
 const OFF = new Set<string>(['mustSign'])
 export const LISTS = ['phrases', 'botHello', 'botReply', 'botGood', 'botBad', 'blocked'] as const
 export type ListName = (typeof LISTS)[number]
@@ -37,6 +38,7 @@ export interface Live {
   rules: Record<Rule, number>
   features: Record<(typeof FEATURES)[number], boolean>
   hidden: string[]
+  shopOff: string[]
   cats: Record<Category, boolean>
   texts: Partial<Record<Key, string>>
   captains: string[]
@@ -79,7 +81,7 @@ export function normalize(raw: unknown): Live {
     texts: Object.fromEntries(KEYS.map(k => [k, text(obj(r.texts)[k], 300)] as const).filter(([k, v]) => v && v !== ar[k])),
     captains: names(r.captains, CAPTAINS, 14), regions: names(r.regions, REGIONS, 40),
     colors: COLOR_DEFAULTS.map((c, i) => { const v = (Array.isArray(r.colors) ? r.colors : [])[i]; return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : c }),
-    hidden: list(r.hidden, [], 40, 2000), extra: extra.filter((q, i) => extra.findIndex(x => x.id === q.id) === i),
+    hidden: list(r.hidden, [], 40, 2000), shopOff: list(r.shopOff, [], 20, 300), extra: extra.filter((q, i) => extra.findIndex(x => x.id === q.id) === i),
   }
 }
 
