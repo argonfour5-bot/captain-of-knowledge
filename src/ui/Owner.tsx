@@ -5,6 +5,7 @@ import { KEYS, ar, t, type Key } from '../i18n/ar'
 import { COLOR_DEFAULTS, FEATURES, GROUPS, LISTS, RULES, normalize, question, setLive, useLive, type ListName, type Live, type Rule, type SoundKey } from '../live'
 import { BANK } from '../questions/ar'
 import { Icon } from './art'
+import { levelOf } from '../levels'
 import { FREE, ITEMS, SHELVES, itemName, price } from '../shop'
 import { SOUND_NAMES, play, refreshSea, wake } from './sound'
 
@@ -103,7 +104,7 @@ function Players() {
   const shown = rows?.filter(r => !find || r.name.includes(find)) ?? []
   return <section><p className="hint">{t('playersHint')}</p><div className="search"><input value={find} placeholder={t('name')} aria-label={t('name')} onChange={e => setFind(e.target.value)} /><button className="ghost" onClick={load}>{t('refresh')}</button></div>
     {msg && <p role="status">{t(msg)}</p>}{!rows && !msg && <p>{t('connecting')}</p>}{rows && !rows.length && <p>{t('noPlayers')}</p>}
-    <ul className="qs">{shown.map(r => <li key={r.id}>{open === r.id ? <form className="oilform" onSubmit={e => { e.preventDefault(); void save(r) }}><input inputMode="numeric" autoFocus aria-label={t('giveOil', { p: r.name })} value={oil} onChange={e => setOil(e.target.value.replace(/\D/g, '').slice(0, 7))} /><button disabled={!oil}>{t('keep')}</button></form> : <button className="word" onClick={() => { setOpen(r.id); setOil(`${r.oil}`) }}><b>{r.name}</b><small>{t('oil')} {r.oil} · {t('games')} {r.games} · {t('wins')} {r.wins}</small></button>}</li>)}</ul></section>
+    <ul className="qs">{shown.map(r => <li key={r.id}>{open === r.id ? <form className="oilform" onSubmit={e => { e.preventDefault(); void save(r) }}><input inputMode="numeric" autoFocus aria-label={t('giveOil', { p: r.name })} value={oil} onChange={e => setOil(e.target.value.replace(/\D/g, '').slice(0, 7))} /><button disabled={!oil}>{t('keep')}</button></form> : <button className="word" onClick={() => { setOpen(r.id); setOil(`${r.oil}`) }}><b>{r.name}</b><small>{t('level_')} {levelOf(r.xp).level} · {t('oil')} {r.oil} · {t('games')} {r.games} · {t('wins')} {r.wins}</small></button>}</li>)}</ul></section>
 }
 type Draft = { id: string; type: 'mcq' | 'est'; cat: Category; diff: number; text: string; right: string; w1: string; w2: string; w3: string; answer: string; unit: string; fact: string; from?: string }
 const blank = (): Draft => ({ id: `x-${Date.now().toString(36)}`, type: 'mcq', cat: 'geo', diff: 2, text: '', right: '', w1: '', w2: '', w3: '', answer: '', unit: '', fact: '' })

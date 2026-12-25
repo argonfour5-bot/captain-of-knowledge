@@ -7,6 +7,7 @@ import { Stake } from './Account'
 import { Drop } from './art'
 import { gameUrl } from './native'
 import { Title } from './Account'
+import { Lv } from './Level'
 
 export interface TableBet { stake: number; oil: number; on: boolean; join: (v: boolean) => void; set?: (n: number) => void }
 /** The stake of the room. The host picks the amount, and each player says yes for himself. */
@@ -14,7 +15,7 @@ export const BetBox = ({ stake, oil, on, join, set }: TableBet) => (!set && !sta
   {stake > 0 && <><p>{t('betRoom', { n: stake })}</p><button className={on ? 'ghost' : 'big'} disabled={!on && oil < stake} onClick={() => join(!on)}>{t(on ? 'betOut' : oil < stake ? 'poor' : 'betIn', { n: stake })}</button></>}</section>)
 
 const Seats = ({ seats, size, me }: { seats: SeatInfo[]; size: number; me: number }) => <ul className="seats">
-  {seats.map((s, i) => <li key={i}><Captain c={s.captain} look={s.look} /><b><Badge c={s.captain} />{s.name}{i === me ? ` (${t('you')})` : ''}<Title look={s.look} /></b><small>{s.bet && <Drop />}{i === 0 ? t('host') : s.on ? t('here') : t('away')}</small></li>)}
+  {seats.map((s, i) => <li key={i}><Captain c={s.captain} look={s.look} /><b><Badge c={s.captain} />{s.name}{i === me ? ` (${t('you')})` : ''}<Lv n={s.level} /><Title look={s.look} /></b><small>{s.bet && <Drop />}{i === 0 ? t('host') : s.on ? t('here') : t('away')}</small></li>)}
   {Array.from({ length: Math.max(0, size - seats.length) }, (_, i) => <li key={`e${i}`} className="empty"><i /><b>{t('emptySeat')}</b><small>{t('botSeat')}</small></li>)}
 </ul>
 

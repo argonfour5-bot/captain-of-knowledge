@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { App as Phone } from '@capacitor/app'
 /** Where friends open the game. Inside the Android app the page address is local, so invites always use this one. */
 export const HOME_URL = 'https://argonfour5-bot.github.io/captain-of-knowledge/'
+export const APK_URL = 'https://github.com/argonfour5-bot/captain-of-knowledge/releases/download/android/captain-of-knowledge.apk'
 export const inApp = () => Capacitor.isNativePlatform()
 export const gameUrl = () => (inApp() || !location.hostname.endsWith('github.io') ? HOME_URL : location.origin + location.pathname)
 /** The Android back button: the screen says what it does; on the first screen it leaves the app. */
