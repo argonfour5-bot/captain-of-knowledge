@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Row } from '../net/account'
 import { CATEGORIES, type Category, type Choice, type Estimate } from '../engine/types'
 import { KEYS, ar, t, type Key } from '../i18n/ar'
 import { COLOR_DEFAULTS, FEATURES, GROUPS, LISTS, RULES, normalize, question, setLive, useLive, type ListName, type Live, type Rule, type SoundKey } from '../live'
 import { BANK } from '../questions/ar'
 import { Icon } from './art'
-import { levelOf } from '../levels'
+import { Players } from './Players'
 import { FREE, ITEMS, SHELVES, itemName, price } from '../shop'
 import { SOUND_NAMES, play, refreshSea, wake } from './sound'
 
@@ -94,18 +93,6 @@ function Look({ live, put }: Part) {
 /** What the shop shows. Hiding an item never takes it from the players who bought it. */
 function Goods({ live, put }: Part) {
   return <section><p className="hint">{t('shopOwner')}</p>{SHELVES.map(s => { const all = ITEMS.filter(i => i.shelf === s && !FREE.includes(i.id)), off = live.shopOff; return <details key={s}><summary>{t(`sh_${s}` as Key)} <b>{all.filter(i => !off.includes(i.id)).length}</b></summary>{all.map(i => <Switch key={i.id} label={`${itemName(i.id)} · ${price(i.id)}`} on={!off.includes(i.id)} set={v => put({ shopOff: v ? off.filter(x => x !== i.id) : [...off, i.id] })} />)}</details> })}</section>
-}
-/** Players with an account. This list is read and changed directly on the server, not with "publish". */
-function Players() {
-  const [rows, setRows] = useState<Row[] | null>(null), [find, setFind] = useState(''), [msg, setMsg] = useState<Key | null>(null), [open, setOpen] = useState<string | null>(null), [oil, setOil] = useState('')
-  const load = () => { setMsg(null); import('../net/account').then(a => a.players()).then(setRows, () => setMsg('netFail')) }
-  useEffect(load, [])
-  const save = async (r: Row) => { try { await (await import('../net/account')).setOil(r.id, +oil); setRows(rows!.map(x => (x.id === r.id ? { ...x, oil: +oil } : x))); setOpen(null); setMsg('saved') } catch { setMsg('saveFail') } }
-  const drop = async (r: Row) => { try { await (await import('../net/account')).dropPhoto(r.id); setRows(rows!.map(x => (x.id === r.id ? { ...x, pic: undefined } : x))); setMsg('saved') } catch { setMsg('saveFail') } }
-  const shown = rows?.filter(r => !find || r.name.includes(find)) ?? []
-  return <section><p className="hint">{t('playersHint')}</p><div className="search"><input value={find} placeholder={t('name')} aria-label={t('name')} onChange={e => setFind(e.target.value)} /><button className="ghost" onClick={load}>{t('refresh')}</button></div>
-    {msg && <p role="status">{t(msg)}</p>}{!rows && !msg && <p>{t('connecting')}</p>}{rows && !rows.length && <p>{t('noPlayers')}</p>}
-    <ul className="qs">{shown.map(r => <li key={r.id}>{open === r.id ? <form className="oilform" onSubmit={e => { e.preventDefault(); void save(r) }}><input inputMode="numeric" autoFocus aria-label={t('giveOil', { p: r.name })} value={oil} onChange={e => setOil(e.target.value.replace(/\D/g, '').slice(0, 7))} /><button disabled={!oil}>{t('keep')}</button></form> : <button className="word" onClick={() => { setOpen(r.id); setOil(`${r.oil}`) }}><b>{r.name}</b><small>{t('level_')} {levelOf(r.xp).level} · {t('oil')} {r.oil} · {t('games')} {r.games} · {t('wins')} {r.wins}</small></button>}{r.pic && <><img className="facepic" src={r.pic} alt="" /><button onClick={() => void drop(r)}>{t('dropPic')}</button></>}</li>)}</ul></section>
 }
 type Draft = { id: string; type: 'mcq' | 'est'; cat: Category; diff: number; text: string; right: string; w1: string; w2: string; w3: string; answer: string; unit: string; fact: string; from?: string }
 const blank = (): Draft => ({ id: `x-${Date.now().toString(36)}`, type: 'mcq', cat: 'geo', diff: 2, text: '', right: '', w1: '', w2: '', w3: '', answer: '', unit: '', fact: '' })

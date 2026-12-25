@@ -18,6 +18,7 @@ import { ChatPanel, useChat, type Talk } from './Chat'
 import { buzz, drums, play, refreshSea, say, setSound, wake } from './sound'
 import { Topics } from './Topics'
 import { Pics } from './pic'
+import { Birthday, Present } from './Present'
 import { applyRules, bank, live, setLive, skipped, useLive, type Live } from '../live'
 import { APK_URL, HOME_URL, inApp, onBack } from './native'
 import { Owner } from './Owner'
@@ -92,7 +93,10 @@ export function App() {
     if (OWNER_PREVIEW || !save.signed) return
     let on = true
     const f = () => import('../net/account').then(async a => { const p = await a.current(first); if (!on) return; if (!p) return signedOut(); took(p); const q = await a.deliver(); if (on && q) took(q) }).catch(() => { /* offline: the copy is shown */ })
-    void f(); addEventListener('online', f); return () => { on = false; removeEventListener('online', f) }
+    // Coming back to the game after a while: a gift may be waiting.
+    let last = Date.now()
+    const back = () => { if (document.visibilityState === 'visible' && Date.now() - last > 60000 && !game.current && !room.current) { last = Date.now(); void f() } }
+    void f(); addEventListener('online', f); document.addEventListener('visibilitychange', back); return () => { on = false; removeEventListener('online', f); document.removeEventListener('visibilitychange', back) }
   }, [save.signed, tick])
   /** Every finished match ends here: rank, wins and oil. */
   const finish = (m: Board, my: number, seen: string[] | undefined, won: number) => {
@@ -212,6 +216,7 @@ export function App() {
     {!g && r?.host && <HostLobby table={table} off={r.host.off} setOff={off => { put({ off }); r.host!.setOff(off) }} room={r.host} code={r.code} go={startRoom} back={() => { leaveRoom(); setGate('') }} />}
     {!g && r?.guest && <GuestLobby table={table} room={r.guest} back={() => { leaveRoom(); setGate('') }} />}
     <Pics.Provider value={pics}>{g && (g.m.state.phase.k === 'end' ? <End m={g.m} me={g.me} gain={gain} climb={climb && <Climb from={climb[0]} to={climb[1]} oil={!!save.signed} />} table={r ? table : undefined} again={r?.guest ? null : r ? startRoom : () => void start()} menu={() => (r ? setAsk(true) : quit())} lay={lay} /> : <Table faces={ITEMS.filter(i => i.shelf === 'emote' && (FREE.includes(i.id) || me?.own.includes(i.id))).map(i => i.id)} key={g.m.homes.join() + g.m.state.players[0].name} m={g.m} req={g.req} me={g.me} skip={g.skip} waiting={g.waiting} room={g.talk} lay={lay} leave={() => setAsk(true)} muted={save.muted} mute={() => put({ muted: !save.muted })} view={save.view} setView={view => put({ view })} quiet={save.quiet} setQuiet={quiet => put({ quiet })} />)}</Pics.Provider>
+    {!panel && !g && !r && gate === null && !signing && !help && me?.notes[0] && <Present key={me.notes[0].id} note={me.notes[0]} me={me} took={took} />}
     {r?.guest?.status === 'lost' && <p className="lost" role="status">{t('lost')}</p>}
     {help && <Dialog title={t('how')} close={() => setHelp(false)}>
       <ol className="how">{(['h1', 'h2', 'h5', 'h3', 'h4'] as const).map((k, i) => <li key={k}><Icon d={['M3 16q4-5 9 0t9 0M12 4v7M9 8l3 3 3-3', 'M12 3v13M12 4l7 10h-7M4 18h16l-3 3H7Z', 'M8 21l1.500-12h5L16 21ZM9 9V5h6v4M8 5l4-3 4 3', 'M5 4v17M5 5h13l-3 4 3 4H5', 'M12 3l2.700 6 6.300.600-4.800 4.200 1.500 6.200L12 16.700 6.300 20l1.500-6.200L3 9.600 9.300 9Z'][i]} /><div><b>{t(k)}</b><p>{t(`${k}t`, k === 'h1' ? { a: rule.shareA, b: rule.shareB, c: rule.shareC } : { h: rule.home, n: rule.normal, p: rule.pearl, c: rule.chain, w: rule.walls })}</p></div></li>)}</ol>
@@ -239,7 +244,7 @@ function Home({ shop, me, busy, error, bet, setBet, account, took, save, put, st
       <fieldset className="crew"><legend>{t('captain')}</legend>{ar.captains.map((n, c) => <label key={c}><input type="radio" name="cap" id={`cap${c}`} checked={save.captain === c} onChange={() => { wake(); play('tap'); put({ captain: c }) }} /><span style={{ '--c': COLORS[c] } as React.CSSProperties}><Captain c={c} /><b><Badge c={c} />{n}</b></span></label>)}</fieldset>
       <label className="name">{t('name')}<input id="nick" value={save.name} maxLength={14} placeholder={t('yourName')} autoComplete="off" onChange={e => put({ name: e.target.value.replace(/[<>&"'`\\]/g, '') })} /></label>
       </>}
-      {me && <Gift me={me} took={took} />}
+      {me && <Birthday me={me} took={took} />}{me && <Gift me={me} took={took} />}
       <div className="row">
         <fieldset className="seg"><legend>{t('rivals')}</legend>{[1, 2, 3].map(n => <label key={n}><input type="radio" name="riv" checked={save.rivals === n} onChange={() => put({ rivals: n })} /><span>{n}</span></label>)}</fieldset>
         <fieldset className="seg"><legend>{t('level')}</legend>{(['easy', 'medium', 'hard'] as Level[]).map(l => <label key={l}><input type="radio" name="lev" checked={save.level === l} onChange={() => put({ level: l })} /><span>{t(l)}</span></label>)}</fieldset>
