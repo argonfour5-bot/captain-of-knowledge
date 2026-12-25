@@ -2,7 +2,8 @@
 // These values only say which project the game belongs to. They are public by design: database.rules.json protects the data.
 import { initializeApp } from 'firebase/app'
 import { EmailAuthProvider, GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, indexedDBLocalPersistence, initializeAuth, linkWithCredential, signInAnonymously, signInWithEmailAndPassword, signInWithPopup, signOut, updatePassword, type Auth, type User } from 'firebase/auth'
-import { get, getDatabase, goOffline, goOnline, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, serverTimestamp, set, type DatabaseReference } from 'firebase/database'
+import { get, getDatabase, goOffline, goOnline, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, serverTimestamp, set, update, type DatabaseReference } from 'firebase/database'
+import type { Live } from '../live'
 import type { Link } from './link'
 import { FIREBASE } from './project'
 
@@ -104,7 +105,8 @@ export async function ownerSetPassword(pass: string) {
   const u = account(true).currentUser; if (!u?.email) throw new Error('signed out')
   if (u.providerData.some(p => p.providerId === 'password')) await updatePassword(u, pass); else await linkWithCredential(u, EmailAuthProvider.credential(u.email, pass))
 }
-export async function publish(v: unknown) {
+/** The shop prices are also saved as plain numbers, because the database rules check every purchase against them. */
+export async function publish(v: Live) {
   const release = hold()
-  try { await online(); await soon(set(ref(db, 'config/live'), JSON.stringify(v)), 15000) } finally { release() }
+  try { await online(); await soon(update(ref(db), { 'config/live': JSON.stringify(v), 'config/prices': { a: v.rules.priceA, b: v.rules.priceB, c: v.rules.priceC, d: v.rules.priceD } }), 15000) } finally { release() }
 }

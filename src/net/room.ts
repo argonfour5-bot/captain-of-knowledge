@@ -8,9 +8,10 @@ import { applyRules, live, mask, normalize, type Rule } from '../live'
 import { clean, type Line } from '../ui/text'
 import { Human, type Req } from '../ui/human'
 import type { Link } from './link'
+import { botLook, emoteOf, tidy } from '../shop'
 
-export const VERSION = 3
-export interface Who { name: string; captain: number }
+export const VERSION = 4
+export interface Who { name: string; captain: number; look?: string }
 export interface SeatInfo extends Who { on: boolean; bet?: boolean }
 /** Oil the players put on this match: the best of these seats takes all of it. */
 export interface Pot { stake: number; seats: number[] }
@@ -66,7 +67,7 @@ export class HostRoom {
   private queued = false
   constructor(private who: Who, private bank: () => Bank, private rng: Rng, private clock: Clock, private draw: () => void) { this.human = new Human(() => this.sync()) }
 
-  get seats(): SeatInfo[] { return [{ ...this.who, on: true, bet: this.bet }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, on: !!f.link, bet: f.bet }))] }
+  get seats(): SeatInfo[] { return [{ ...this.who, on: true, bet: this.bet }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, look: f.look, on: !!f.link, bet: f.bet }))] }
   get round() { return this.no }
   /** A new amount needs a new yes from everybody. */
   setStake(n: number) { this.stake = n; this.bet = false; this.friends.forEach(f => { f.bet = false }); this.lobby() }
@@ -105,7 +106,7 @@ export class HostRoom {
     let name = clean(typeof h.name === 'string' ? h.name : '').slice(0, 14) || `#${this.friends.length + 2}`
     if (names.includes(name)) name = `${name.slice(0, 12)} ${this.friends.length + 2}`
     const seat = new Remote(bot('medium', this.rng, this.clock), () => this.sync()); seat.link = link
-    const f: Friend = { key: h.key, name, captain, link, seat, bet: false, said: 0, budget: 15, since: 0 }
+    const f: Friend = { key: h.key, name, captain, look: tidy(h.look), link, seat, bet: false, said: 0, budget: 15, since: 0 }
     this.friends.push(f); this.size = Math.max(this.size, this.friends.length + 1); this.lobby(); link.send({ t: 'chat', lines: this.lines } satisfies ToGuest)
     return f
   }
@@ -116,7 +117,7 @@ export class HostRoom {
     const seats = this.seats.map((s, i) => (s.bet ? i : -1)).filter(i => i >= 0); this.pot = this.stake > 0 && seats.length > 1 ? { stake: this.stake, seats } : null
     this.bet = false; this.friends.forEach(f => { f.bet = false })
     const taken = this.seats.map(s => s.captain), spare = [0, 1, 2, 3].filter(c => !taken.includes(c)).slice(0, Math.max(0, this.size - taken.length))
-    const m: Match = new Match([{ ...this.who, bot: false, agent: this.human }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, bot: false, agent: f.seat })), ...spare.map(c => ({ name: names[c], captain: c, bot: true, agent: bot(this.level, this.rng, this.clock) }))],
+    const m: Match = new Match([{ ...this.who, bot: false, agent: this.human }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, look: f.look, bot: false, agent: f.seat })), ...spare.map(c => ({ name: names[c], captain: c, look: botLook(this.rng), bot: true, agent: bot(this.level, this.rng, this.clock) }))],
       this.bank(), this.rng, this.clock, () => { if (this.board === m) this.sync() }, CONFIG, seen)
     this.board = m; this.lobby()
     return m.run()
@@ -139,7 +140,7 @@ export class HostRoom {
     if (this.friends.every((f, i) => !f.link || this.ready.has(i + 1)) && this.ready.has(0)) this.board.skip(); else this.sync()
   }
   private say(from: number, raw: string) {
-    const text = mask(clean(raw)); if (!text || !live().features.chat || (!live().features.freeText && !live().lists.phrases.includes(text))) return false
+    const face = emoteOf(raw), text = face ? raw : mask(clean(raw)); if (!text || !live().features.chat || (!face && !live().features.freeText && !live().lists.phrases.includes(text))) return false
     this.lines = [...this.lines.slice(-39), { id: ++this.count, from, text }]
     this.friends.forEach(f => f.link?.send({ t: 'chat', lines: this.lines } satisfies ToGuest)); this.draw(); return true
   }

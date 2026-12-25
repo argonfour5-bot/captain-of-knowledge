@@ -3,16 +3,17 @@ import { GoogleAuthProvider, browserPopupRedirectResolver, createUserWithEmailAn
 import { get, limitToLast, orderByChild, query, ref, serverTimestamp, update } from 'firebase/database'
 import { live } from '../live'
 import { clean } from '../ui/text'
+import { known, tidy } from '../shop'
 import { account, db, line, soon } from './fire'
 
-export interface Profile { name: string; captain: number; oil: number; xp: number; games: number; wins: number; at: number; gift?: number }
+export interface Profile { name: string; captain: number; oil: number; xp: number; games: number; wins: number; at: number; gift?: number; look: string; own: string[] }
 export interface Change { oil?: number; xp?: number; games?: number; wins?: number }
 export const MAX_GAIN = 400
 const DAY = 72000000 // 20 hours, so the gift can be taken at about the same time every day
 const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0)
 const here = () => { const u = account().currentUser; if (!u || u.isAnonymous) throw new Error('signed out'); return u }
 const mine = () => ref(db, `users/${here().uid}`)
-const read = (v: Partial<Profile>): Profile => ({ name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift })
+const read = (v: Partial<Profile>): Profile => ({ name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
 
 /** Reads the account, and makes it on the first visit. */
 async function open(first: Change & { name: string; captain: number }): Promise<Profile> {
@@ -21,7 +22,7 @@ async function open(first: Change & { name: string; captain: number }): Promise<
     const s = await get(mine()); if (s.exists()) return read(s.val())
     const games = Math.min(300, whole(first.games)), name = clean(first.name || u.displayName || '').slice(0, 14).trim() || `قبطان ${100 + Math.floor(Math.random() * 900)}`
     const p = { name, captain: first.captain, oil: live().rules.welcome, xp: Math.min(3000, whole(first.xp)), games, wins: Math.min(games, whole(first.wins)) }
-    await update(mine(), { ...p, at: serverTimestamp() }); return { ...p, at: Date.now() }
+    await update(mine(), { ...p, at: serverTimestamp() }); return { ...p, at: Date.now(), look: '', own: [] }
   })
 }
 type First = Parameters<typeof open>[0]
@@ -38,6 +39,14 @@ export const rename = (name: string, captain: number) => line(async () => { awai
 export const pay = (n: number) => line(async () => { const p = read((await get(mine())).val()); if (p.oil < n) throw new Error('poor'); await update(mine(), { oil: p.oil - n, at: serverTimestamp() }); return { ...p, oil: p.oil - n } })
 export const giftReady = (p: Profile) => live().rules.daily > 0 && (!p.gift || Date.now() - p.gift > DAY)
 export const gift = () => line(async () => { const p = read((await get(mine())).val()), oil = p.oil + live().rules.daily; await update(mine(), { oil, gift: serverTimestamp(), at: serverTimestamp() }); return { ...p, oil, gift: Date.now() } })
+
+/** Buys one item and puts it on. The rules take the write only when the balance goes down by the full price. */
+export const buy = (id: string, cost: number, look?: string) => line(async () => {
+  const p = read((await get(mine())).val()); if (p.own.includes(id)) return p; if (p.oil < cost) throw new Error('poor')
+  const oil = p.oil - cost, l = look === undefined ? p.look : tidy(look)
+  await update(mine(), { oil, buy: id, [`own/${id}`]: true, look: l, at: serverTimestamp() }); return { ...p, oil, look: l, own: [...p.own, id] }
+})
+export const wear = (look: string) => line(async () => { const p = read((await get(mine())).val()), l = tidy(look); await update(mine(), { look: l, at: serverTimestamp() }); return { ...p, look: l } })
 
 // Results wait here until the server has taken them, so a lost line never loses a match.
 const box = () => `cok-results:${here().uid}`
