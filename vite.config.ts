@@ -5,7 +5,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile'
 
 const version: string = JSON.parse(readFileSync('package.json', 'utf8')).version
 // "single" mode packs the whole game in one HTML file for a quick preview link.
-// The website also gets the page that makes the Android signing key; the app itself does not.
+// The website also gets version.json, so the Android app can see when it is out of date.
 export default defineConfig(({ mode }) => ({
   base: './',
   define: { __VERSION__: JSON.stringify(version) },
@@ -15,6 +15,5 @@ export default defineConfig(({ mode }) => ({
     outDir: mode === 'single' ? 'dist-single' : 'dist',
     sourcemap: false,
     assetsInlineLimit: mode === 'single' ? 1e8 : 0,
-    ...(mode !== 'single' && !process.env.ANDROID_BUILD ? { rollupOptions: { input: ['index.html', 'key.html'] } } : {}),
   },
 }))
