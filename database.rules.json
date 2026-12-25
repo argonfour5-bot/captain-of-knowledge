@@ -46,7 +46,7 @@
             },
             "up": {
               "$n": {
-                ".validate": "$n.matches(/^[0-9]{1,6}$/) && newData.isString() && newData.val().length < 1200"
+                ".validate": "$n.matches(/^[0-9]{1,6}$/) && newData.isString() && newData.val().length < 12000"
               }
             },
             "down": {
@@ -105,6 +105,7 @@
         "buy": {
           ".validate": "newData.isString() && newData.val().length < 20"
         },
+        "pic": { ".validate": "newData.isString() && newData.val().length < 9000 && newData.val().matches(/^data:image\\/jpeg;base64,[A-Za-z0-9+\\/=]+$/)" },
         "look": {
           ".validate": "newData.isString() && newData.val().length < 141 && newData.val().matches(/^[a-z0-9_,]*$/)"
         },
