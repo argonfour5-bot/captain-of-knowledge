@@ -12,6 +12,13 @@
         ".read": true,
         ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
         ".validate": "newData.isString() && newData.val().length < 900000"
+      },
+      "prices": {
+        ".read": true,
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        "$t": {
+          ".validate": "$t.matches(/^[abcd]$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000"
+        }
       }
     },
     "rooms": {
@@ -89,6 +96,17 @@
         },
         "gift": {
           ".validate": "newData.val() === data.val() || (newData.val() === now && (!data.exists() || data.val() < now - 72000000))"
+        },
+        "own": {
+          "$item": {
+            ".validate": "$item.matches(/^[abcd]_[a-z0-9]{2,16}$/) && newData.val() === true && (data.exists() || root.child('admins').child(auth.uid).val() === true || (data.parent().parent().child('oil').exists() && newData.parent().parent().child('buy').val() === $item && (($item.beginsWith('a_') && newData.parent().parent().child('oil').val() <= data.parent().parent().child('oil').val() - (root.child('config/prices/a').exists() ? root.child('config/prices/a').val() : 40)) || ($item.beginsWith('b_') && newData.parent().parent().child('oil').val() <= data.parent().parent().child('oil').val() - (root.child('config/prices/b').exists() ? root.child('config/prices/b').val() : 100)) || ($item.beginsWith('c_') && newData.parent().parent().child('oil').val() <= data.parent().parent().child('oil').val() - (root.child('config/prices/c').exists() ? root.child('config/prices/c').val() : 250)) || ($item.beginsWith('d_') && newData.parent().parent().child('oil').val() <= data.parent().parent().child('oil').val() - (root.child('config/prices/d').exists() ? root.child('config/prices/d').val() : 600)))))"
+          }
+        },
+        "buy": {
+          ".validate": "newData.isString() && newData.val().length < 20"
+        },
+        "look": {
+          ".validate": "newData.isString() && newData.val().length < 141 && newData.val().matches(/^[a-z0-9_,]*$/)"
         },
         "$other": {
           ".validate": false
