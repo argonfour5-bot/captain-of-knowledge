@@ -16,12 +16,13 @@ export const RULES = {
   maxStake: [3, 1, 5], oilRight: [1, 0, 3], oilGuess: [1, 0, 3], fogOil: [1, 0, 5], reefDiff: [3, 1, 4], revealSec: [6, 3, 15], easyPct: [62, 20, 100], mediumPct: [80, 20, 100], hardPct: [95, 20, 100],
   welcome: [100, 0, 500], daily: [20, 0, 200], place1: [15, 0, 100], place2: [8, 0, 100], place3: [4, 0, 100], place4: [2, 0, 100], betA: [10, 1, 100], betB: [25, 1, 100], betC: [50, 1, 100], betEasy: [50, 0, 200], betMedium: [100, 0, 200], betHard: [150, 0, 200],
   priceA: [40, 1, 2000], priceB: [100, 1, 2000], priceC: [250, 1, 5000], priceD: [600, 1, 5000],
+  lvFirst: [40, 10, 1000], lvMore: [10, 0, 200], lvOil: [20, 0, 100], lvBig: [60, 0, 200],
 } as const
 /** How the panel groups the numbers. */
 export const GROUPS = {
   war: ['nights', 'shareA', 'shareB', 'shareC', 'tideSec', 'answerSec', 'targetSec', 'revealSec', 'reefDiff'], points: ['home', 'normal', 'reef', 'pearl', 'chain', 'oil', 'held', 'homeHit', 'lastNight'],
   matchOil: ['startOil', 'maxOil', 'maxStake', 'oilRight', 'oilGuess', 'fogOil', 'spyglass', 'hourglass', 'extraSec'], bots: ['easyPct', 'mediumPct', 'hardPct'],
-  tank: ['welcome', 'daily', 'place1', 'place2', 'place3', 'place4', 'betA', 'betB', 'betC', 'betEasy', 'betMedium', 'betHard'], shop: ['priceA', 'priceB', 'priceC', 'priceD'],
+  tank: ['welcome', 'daily', 'place1', 'place2', 'place3', 'place4', 'betA', 'betB', 'betC', 'betEasy', 'betMedium', 'betHard'], shop: ['priceA', 'priceB', 'priceC', 'priceD'], levels: ['lvFirst', 'lvMore', 'lvOil', 'lvBig'],
 } as const satisfies Record<string, readonly string[]>
 /** The colours the owner can change: five of the screens, then one for each captain. */
 export const COLOR_DEFAULTS = ['#071A21', '#0B2F3A', '#FFC45C', '#FF6B57', '#62DDB4', '#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF']
