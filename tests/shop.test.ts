@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+import rules from '../database.rules.json'
+import { KEYS } from '../src/i18n/ar'
+import { setLive } from '../src/live'
+import { FREE, ITEMS, botLook, emoteOf, flagOf, itemName, lookOf, lookText, price, tidy } from '../src/shop'
+
+describe('shop', () => {
+  it('every item has a name, a price step the server knows, and a unique id', () => {
+    expect(new Set(ITEMS.map(i => i.id)).size).toBe(ITEMS.length)
+    for (const i of ITEMS) {
+      if (!flagOf(i.id)) expect(KEYS).toContain(`i_${i.id}`)
+      expect(itemName(i.id)).not.toBe(i.id)
+      if (FREE.includes(i.id)) expect(price(i.id)).toBe(0); else { expect(i.id).toMatch(/^[abcd]_[a-z0-9]{2,16}$/); expect(price(i.id)).toBeGreaterThan(0) }
+    }
+  })
+  it('the server and the game start with the same prices', () => {
+    const r = JSON.stringify(rules); setLive({})
+    for (const [k, id] of [['a', 'a_rose'], ['b', 'b_medal'], ['c', 'c_cat'], ['d', 'd_crown']]) expect(r).toContain(`root.child('config/prices/${k}').val() : ${price(id)})`)
+  })
+  it('a strange look from another phone is cleaned', () => {
+    expect(tidy('d_crown,<img>,a_flb,b_party,laugh')).toBe('b_party,a_flb'); expect(tidy({})).toBe(''); expect(lookOf('x'.repeat(999))).toEqual({})
+    expect(lookText(lookOf('a_flb,d_crown'))).toBe('d_crown,a_flb'); expect(tidy(botLook(() => 0))).toBe(botLook(() => 0))
+    const full = lookText(Object.fromEntries(ITEMS.filter(i => i.shelf !== 'emote').map(i => [i.shelf, i.id]))); expect(full.length).toBeLessThan(141)
+  })
+  it('only known emotes count', () => { expect(emoteOf('[[laugh]]')).toBe('laugh'); expect(emoteOf('[[d_crown]]')).toBeUndefined(); expect(emoteOf('laugh')).toBeUndefined() })
+})
