@@ -15,24 +15,42 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
       - run: npm test
-      - run: npm run build
       - name: Signing key
-        env: { KEYSTORE_BASE64: '${{ secrets.KEYSTORE_BASE64 }}' }
-        run: if [ -n "$KEYSTORE_BASE64" ]; then echo "$KEYSTORE_BASE64" | base64 -d > captain.keystore; fi
+        env: { KEYSTORE_BASE64: '${{ secrets.KEYSTORE_BASE64 }}', KEYSTORE_PASSWORD: '${{ secrets.KEYSTORE_PASSWORD }}' }
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > captain.keystore
+            keytool -list -keystore captain.keystore -storepass:env KEYSTORE_PASSWORD -alias captain >/dev/null || { echo "::error::The two secrets do not belong together: check KEYSTORE_BASE64 and KEYSTORE_PASSWORD"; exit 1; }
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"; echo "VITE_OWN_KEY=1" >> "$GITHUB_ENV"; echo "KEY_KIND=own" >> "$GITHUB_ENV"
+          else
+            # No secrets yet: a key that lives only for this build.
+            PW=$(openssl rand -hex 16); echo "::add-mask::$PW"; export PW
+            keytool -genkeypair -keystore captain.keystore -storetype PKCS12 -storepass:env PW -alias captain -keyalg RSA -keysize 2048 -validity 60 -dname "CN=Test build"
+            echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"; echo "KEY_KIND=test" >> "$GITHUB_ENV"
+          fi
+      - run: npm run build
+        env: { ANDROID_BUILD: '1' }
       - run: npx cap add android
       - run: node tools/android-setup.mjs
         env: { BUILD_NUMBER: '${{ github.run_number }}' }
       - run: npx cap sync android
       - name: Build
         working-directory: android
-        env: { KEYSTORE_PASSWORD: '${{ secrets.KEYSTORE_PASSWORD }}' }
         run: |
           chmod +x gradlew
           mkdir -p ../out
-          if [ -f ../captain.keystore ]; then ./gradlew assembleRelease --no-daemon && cp app/build/outputs/apk/release/app-release.apk ../out/captain-of-knowledge.apk
-          else ./gradlew assembleDebug --no-daemon && cp app/build/outputs/apk/debug/app-debug.apk ../out/captain-of-knowledge.apk; fi
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../out/captain-of-knowledge.apk
+      - name: Check the signature
+        run: |
+          S=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$S" verify --print-certs out/captain-of-knowledge.apk | grep -E 'SHA-(1|256) digest' | head -2 > fingerprints.txt
+          cat fingerprints.txt
       - name: Download link
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view android >/dev/null 2>&1 || gh release create android --title "Captain of Knowledge for Android" --notes "Test version for Android phones." --target main
+          V=$(node -p "require('./package.json').version")
+          { echo "Test version $V for Android phones."; echo; echo "Signing key: $KEY_KIND"; echo; echo '```'; cat fingerprints.txt; echo '```'; } > notes.md
+          gh release view android >/dev/null 2>&1 || gh release create android --title "Captain of Knowledge for Android" --notes-file notes.md --target main
           gh release upload android out/captain-of-knowledge.apk --clobber
+          gh release edit android --notes-file notes.md
