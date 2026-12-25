@@ -1,8 +1,9 @@
+import { CONFIG } from './config'
 import type { Agent, Clock, Level } from './types'
 import { ISLANDS, NEXT } from './map'
 import { gauss, pick, type Rng } from './rng'
 
-const SKILL = { easy: { base: 0.62, drop: 0.09, spread: 1.5, dare: 0.55 }, medium: { base: 0.8, drop: 0.08, spread: 0.9, dare: 0.75 }, hard: { base: 0.95, drop: 0.07, spread: 0.45, dare: 0.92 } }
+const SKILL = { easy: { drop: 0.09, spread: 1.5, dare: 0.55 }, medium: { drop: 0.08, spread: 0.9, dare: 0.75 }, hard: { drop: 0.07, spread: 0.45, dare: 0.92 } }
 
 export function bot(level: Level, rng: Rng, clock: Clock): Agent {
   const s = SKILL[level]
@@ -17,7 +18,7 @@ export function bot(level: Level, rng: Rng, clock: Clock): Agent {
     async answer(q, _ctx, full) {
       await wait(3200, 8000)
       const right = q.options.indexOf(full.right)
-      if (rng() < s.base - s.drop * (q.diff - 1)) return right
+      if (rng() < CONFIG.skill[level] - s.drop * (q.diff - 1)) return right
       return pick(rng, [0, 1, 2, 3].filter(i => i !== right))
     },
     async estimate(_q, _ctx, full) {

@@ -18,7 +18,9 @@ export const CONFIG = {
   points: { home: 500, normal: 100, reef: 150, pearl: 200, chain: 20, oil: 10, held: 50, homeHit: 100, lastNight: 100 },
   helperCost: { spyglass: 2, hourglass: 1 },
   hourglassMs: 6000,
+  /** Chance of a right answer to the easiest question, for each computer level. */
+  skill: { easy: 0.62, medium: 0.8, hard: 0.95 },
   reefMinDiff: 3,
-  pause: { banner: 1900, reveal: 6500, news: 2600, sail: 1100, claim: 450 },
+  pause: { banner: 1900, reveal: 6000, news: 2600, sail: 1100, claim: 450 },
 }
 export type Config = typeof CONFIG
