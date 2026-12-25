@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 24, cache: npm }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
@@ -29,7 +29,6 @@ jobs:
             echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"; echo "KEY_KIND=test" >> "$GITHUB_ENV"
           fi
       - run: npm run build
-        env: { ANDROID_BUILD: '1' }
       - run: npx cap add android
       - run: node tools/android-setup.mjs
         env: { BUILD_NUMBER: '${{ github.run_number }}' }
