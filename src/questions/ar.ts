@@ -1,5 +1,6 @@
 import type { Bank, Category } from '../engine/types'
 import { MORE } from './ar2'
+import { NEWEST } from './ar3'
 
 // DRAFT question bank, written for this game. Every line needs a human check before the public launch.
 // Choice:   [difficulty, question, right, wrong, wrong, wrong, fact]
@@ -7,7 +8,7 @@ import { MORE } from './ar2'
 export type M = [number, string, string, string, string, string, string]
 export type E = [number, string, number, string, number, string]
 
-const DATA: Record<Category, { m: M[]; e: E[] }> = {
+const DATA: Partial<Record<Category, { m: M[]; e: E[] }>> = {
   geo: {
     m: [
       [1, 'ما أكبر محيط في العالم؟', 'المحيط الهادئ', 'المحيط الأطلسي', 'المحيط الهندي', 'المحيط المتجمد الشمالي', 'يغطي المحيط الهادئ نحو ثلث سطح الأرض.'],
@@ -236,10 +237,11 @@ const DATA: Record<Category, { m: M[]; e: E[] }> = {
 
 export const BANK: Bank = { mcq: [], est: [] }
 const add = (data: typeof DATA, m: string, e: string) => {
-  for (const [cat, d] of Object.entries(data) as [Category, (typeof DATA)[Category]][]) {
+  for (const [cat, d] of Object.entries(data) as [Category, { m: M[]; e: E[] }][]) {
     d.m.forEach(([diff, text, right, a, b, c, fact], i) => BANK.mcq.push({ type: 'mcq', id: `${cat}-${m}${i}`, cat, diff, text, right, wrong: [a, b, c], fact }))
     d.e.forEach(([diff, text, answer, unit, spread, fact], i) => BANK.est.push({ type: 'est', id: `${cat}-${e}${i}`, cat, diff, text, answer, unit, spread, fact }))
   }
 }
 add(DATA, 'm', 'e')
 add(MORE, 'n', 'f')
+add(NEWEST, 'o', 'g')

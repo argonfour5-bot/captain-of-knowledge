@@ -2,7 +2,7 @@ import type { Category } from '../engine/types'
 import type { E, M } from './ar'
 
 // Second set, added 25 Dec 2026. DRAFT as well: a person must read every line before the public launch.
-export const MORE: Record<Category, { m: M[]; e: E[] }> = {
+export const MORE: Partial<Record<Category, { m: M[]; e: E[] }>> = {
   geo: {
     m: [
       [1, 'ما عاصمة فرنسا؟', 'باريس', 'ليون', 'مرسيليا', 'نيس', 'يمر نهر السين في وسطها.'],
