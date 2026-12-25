@@ -1,10 +1,11 @@
 import type { Bank, Category } from '../engine/types'
+import { MORE } from './ar2'
 
 // DRAFT question bank, written for this game. Every line needs a human check before the public launch.
 // Choice:   [difficulty, question, right, wrong, wrong, wrong, fact]
 // Estimate: [difficulty, question, answer, unit, typical error of a player, fact]
-type M = [number, string, string, string, string, string, string]
-type E = [number, string, number, string, number, string]
+export type M = [number, string, string, string, string, string, string]
+export type E = [number, string, number, string, number, string]
 
 const DATA: Record<Category, { m: M[]; e: E[] }> = {
   geo: {
@@ -234,7 +235,11 @@ const DATA: Record<Category, { m: M[]; e: E[] }> = {
 }
 
 export const BANK: Bank = { mcq: [], est: [] }
-for (const [cat, d] of Object.entries(DATA) as [Category, (typeof DATA)[Category]][]) {
-  d.m.forEach(([diff, text, right, a, b, c, fact], i) => BANK.mcq.push({ type: 'mcq', id: `${cat}-m${i}`, cat, diff, text, right, wrong: [a, b, c], fact }))
-  d.e.forEach(([diff, text, answer, unit, spread, fact], i) => BANK.est.push({ type: 'est', id: `${cat}-e${i}`, cat, diff, text, answer, unit, spread, fact }))
+const add = (data: typeof DATA, m: string, e: string) => {
+  for (const [cat, d] of Object.entries(data) as [Category, (typeof DATA)[Category]][]) {
+    d.m.forEach(([diff, text, right, a, b, c, fact], i) => BANK.mcq.push({ type: 'mcq', id: `${cat}-${m}${i}`, cat, diff, text, right, wrong: [a, b, c], fact }))
+    d.e.forEach(([diff, text, answer, unit, spread, fact], i) => BANK.est.push({ type: 'est', id: `${cat}-${e}${i}`, cat, diff, text, answer, unit, spread, fact }))
+  }
 }
+add(DATA, 'm', 'e')
+add(MORE, 'n', 'f')
