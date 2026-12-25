@@ -7,15 +7,15 @@ import { Badge, COLORS, Captain, Drop } from './art'
 import { itemName, lookOf } from '../shop'
 import { levelOf } from '../levels'
 import { Lv, Road } from './Level'
-import { inApp } from './native'
+import { canGoogle, inApp } from './native'
 import { play, wake } from './sound'
 
 type Api = typeof import('../net/account')
 export type First = { name: string; captain: number; xp: number; games: number; wins: number }
 const errOf = (e: unknown): Key | null => {
   const c = `${(e as { code?: string }).code ?? ''} ${(e as Error).message ?? ''}`
-  if (/popup-closed|cancelled/.test(c)) return null
-  return /popup-blocked/.test(c) ? 'tapAgain' : /unauthorized-domain|operation-not/.test(c) ? 'loginOff' : /email-already/.test(c) ? 'mailUsed' : /weak-password/.test(c) ? 'weak' : /invalid-email/.test(c) ? 'badMail' : /credential|wrong-password|user-not-found/.test(c) ? 'badLogin' : /too-many/.test(c) ? 'tooMany' : 'netFail'
+  if (/popup-closed|cancell?ed/i.test(c)) return null
+  return /popup-blocked/.test(c) ? 'tapAgain' : /CREDENTIAL_NOT/.test(c) ? 'noGoogle' : /unauthorized-domain|operation-not/.test(c) ? 'loginOff' : /email-already/.test(c) ? 'mailUsed' : /weak-password/.test(c) ? 'weak' : /invalid-email/.test(c) ? 'badMail' : /credential|wrong-password|user-not-found/.test(c) ? 'badLogin' : /too-many/.test(c) ? 'tooMany' : 'netFail'
 }
 /** Sign in. Google on the web; mail and password everywhere, because Google refuses its window inside apps. */
 export function SignIn({ first, done, guest, back }: { first: First; done: (p: Profile) => void; guest?: () => void; back?: () => void }) {
@@ -29,8 +29,8 @@ export function SignIn({ first, done, guest, back }: { first: First; done: (p: P
     <h2>{t('signTitle')}</h2><p>{t('signNote')}</p>
     {err && <p className="oops" role="alert">{t(err)}</p>}{note && <p className="cta" role="status">{t(note)}</p>}
     {!api && !busy && <button className="big" onClick={load}>{t('retry')}</button>}
-    {!inApp() && <button className="big" disabled={busy || !api} onClick={() => run(() => api!.google(first))}>{t(busy && !api ? 'connecting' : 'google')}</button>}
-    <details open={inApp()}><summary>{t('byMail')}</summary><form className="login" onSubmit={e => { e.preventDefault(); void run(() => api!.email(first, mail.trim(), pass, make)) }}>
+    {canGoogle() && <button className="big" disabled={busy || !api} onClick={() => run(() => api!.google(first))}>{t(busy && !api ? 'connecting' : 'google')}</button>}
+    <details open={!canGoogle()}><summary>{t('byMail')}</summary><form className="login" onSubmit={e => { e.preventDefault(); void run(() => api!.email(first, mail.trim(), pass, make)) }}>
       <input type="email" id="email" dir="ltr" autoComplete="username" placeholder={t('email')} aria-label={t('email')} value={mail} onChange={e => setMail(e.target.value)} />
       <input type="password" id="pass" dir="ltr" autoComplete={make ? 'new-password' : 'current-password'} minLength={make ? 8 : undefined} placeholder={t(make ? 'passEight' : 'pass')} aria-label={t('pass')} value={pass} onChange={e => setPass(e.target.value)} />
       <button className="big" disabled={busy || !api || !mail || !pass || (make && pass.length < 8)}>{t(make ? 'makeAccount' : 'signIn')}</button>

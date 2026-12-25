@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { t, type Key } from '../i18n/ar'
-import { inApp } from './native'
+import { canGoogle, inApp } from './native'
 import { Owner } from './Owner'
 
 type Fire = typeof import('../net/fire')
@@ -11,12 +11,12 @@ export function OwnerGate({ back, known }: { back: () => void; known: () => void
   const [fire, setFire] = useState<Fire | null>(null), [who, setWho] = useState<Who | null | 'wait'>('wait'), [err, setErr] = useState<Key | null>(null), [email, setEmail] = useState(''), [pass, setPass] = useState(''), [busy, setBusy] = useState(false)
   const took = (w: Who | null) => { setWho(w); setPass(''); if (w?.ok) known(); if (w && !w.ok) setErr('notOwner') }
   useEffect(() => { let on = true; import('../net/fire').then(async f => { if (!on) return; setFire(f); const w = await f.ownerNow(); if (on) took(w) }).catch(() => { if (on) { setWho(null); setErr('netFail') } }); return () => { on = false } }, [])
-  const run = async (f: () => Promise<Who | null>) => { setBusy(true); setErr(null); try { took(await f()) } catch (e) { const c = String((e as { code?: string }).code ?? ''); if (!c.includes('popup-closed') && !c.includes('cancelled')) setErr(c.includes('popup-blocked') ? 'tapAgain' : c.includes('unauthorized-domain') || c.includes('operation-not') ? 'loginOff' : c.includes('credential') || c.includes('password') || c.includes('user-not-found') || c.includes('email') ? 'badLogin' : c.includes('too-many') ? 'tooMany' : 'netFail') } setBusy(false) }
+  const run = async (f: () => Promise<Who | null>) => { setBusy(true); setErr(null); try { took(await f()) } catch (e) { const c = String((e as { code?: string }).code ?? ''); if (!/popup-closed|cancell?ed/i.test(c)) setErr(c.includes('CREDENTIAL_NOT') ? 'noGoogle' : c.includes('popup-blocked') ? 'tapAgain' : c.includes('unauthorized-domain') || c.includes('operation-not') ? 'loginOff' : c.includes('credential') || c.includes('password') || c.includes('user-not-found') || c.includes('email') ? 'badLogin' : c.includes('too-many') ? 'tooMany' : 'netFail') } setBusy(false) }
   if (fire && who && who !== 'wait' && who.ok) return <Owner local={false} save={fire.publish} back={back} extra={<Account fire={fire} who={who} out={() => { void fire.ownerOut(); setWho(null); setErr(null) }} />} />
   return <main className="room"><header><h1>{t('owner')}</h1><button className="ghost" onClick={back}>{t('menu')}</button></header>
     {err && <p className="oops" role="alert">{t(err)}</p>}
     {who === 'wait' ? <p className="cta">{t('connecting')}</p> : fire && <>
-      {!inApp() && <section><h2>{t('ownerWeb')}</h2><button className="big" disabled={busy} onClick={() => run(fire.ownerGoogle)}>{t('google')}</button></section>}
+      {canGoogle() && <section><h2>{t('ownerWeb')}</h2><button className="big" disabled={busy} onClick={() => run(fire.ownerGoogle)}>{t('google')}</button></section>}
       <section><h2>{t(inApp() ? 'ownerApp' : 'ownerPass')}</h2><p>{t('ownerPassNote')}</p>
         <form className="login" onSubmit={e => { e.preventDefault(); void run(() => fire.ownerPassword(email.trim(), pass)) }}>
           <input type="email" id="email" dir="ltr" autoComplete="username" placeholder={t('email')} aria-label={t('email')} value={email} onChange={e => setEmail(e.target.value)} />
