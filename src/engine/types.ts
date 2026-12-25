@@ -16,6 +16,8 @@ export interface Player {
   id: number; name: string; captain: number; bot: boolean
   /** What the captain wears. Only the screens read it. */
   look?: string
+  /** The level of a real player's account. The computer has none. */
+  level?: number
   oil: number; bonus: number; correct: number; asked: number; ms: number
   dimmed: boolean; helpers: Helper[]; at: number; home: number
   byCat: Partial<Record<Category, [right: number, total: number]>>

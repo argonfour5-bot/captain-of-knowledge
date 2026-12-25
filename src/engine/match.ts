@@ -4,7 +4,7 @@ import { HOMES, NEXT, kindOf } from './map'
 import { pick, shuffle, type Rng } from './rng'
 import { type Agent, type AskContext, type AskedChoice, type AskedEstimate, type Bank, type Category, type Choice, type Clock, type Estimate, type Helper, type Phase, type Player, type Reply } from './types'
 
-export interface Seat { name: string; captain: number; bot: boolean; look?: string; agent: Agent }
+export interface Seat { name: string; captain: number; bot: boolean; look?: string; level?: number; agent: Agent }
 class Stopped extends Error {}
 
 /** Runs one match. It owns questions, time and score, so the same class can run on a server. */
@@ -22,7 +22,7 @@ export class Match extends Board {
     super({
       stage: 'deal', night: 0, turn: null, phase: { k: 'idle' }, moments: [], last: null,
       islands: NEXT.map((_, id) => ({ owner: homes.includes(id) ? homes.indexOf(id) : null, fog: false })),
-      players: seats.map((s, id): Player => ({ id, name: s.name, captain: s.captain, bot: s.bot, look: s.look, oil: cfg.startOil, bonus: 0, correct: 0, asked: 0, ms: 0, dimmed: false, helpers: [], at: homes[id], home: homes[id], byCat: {} })),
+      players: seats.map((s, id): Player => ({ id, name: s.name, captain: s.captain, bot: s.bot, look: s.look, level: s.level, oil: cfg.startOil, bonus: 0, correct: 0, asked: 0, ms: 0, dimmed: false, helpers: [], at: homes[id], home: homes[id], byCat: {} })),
     }, homes)
     this.agents = seats.map(s => s.agent)
     seen.forEach(id => this.used.add(id))
