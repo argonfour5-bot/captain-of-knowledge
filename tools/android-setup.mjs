@@ -45,7 +45,7 @@ edit(`${main}/AndroidManifest.xml`, s => s.replace('</manifest>', '    <uses-per
 const n = Number(process.env.BUILD_NUMBER ?? 1), v = JSON.parse(readFileSync('package.json')).version
 edit('android/app/build.gradle', s => {
   s = s.replace(/versionCode \d+/, `versionCode ${n}`).replace(/versionName "[^"]*"/, `versionName "${v}.${n}"`)
-  // The signing key comes from GitHub secrets. Without it the test key of the build machine is used.
+  // The workflow writes captain.keystore: the owner's key from GitHub secrets, or a key made only for that build.
   if (existsSync('captain.keystore')) s = s.replace('    buildTypes {', `    signingConfigs {
         captain {
             storeFile file("../../captain.keystore")
@@ -57,4 +57,4 @@ edit('android/app/build.gradle', s => {
     buildTypes {`).replace(/(\n\s+)release \{/, '$1release {$1    signingConfig signingConfigs.captain')
   return s
 })
-console.log('android ready', id, `${v}.${n}`, existsSync('captain.keystore') ? 'own key' : 'test key')
+console.log('android ready', id, `${v}.${n}`, existsSync('captain.keystore') ? 'signed' : 'debug key')
