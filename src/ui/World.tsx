@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { geoCentroid, geoContains, geoDistance, geoGraticule10, geoInterpolate, geoNaturalEarth1, geoOrthographic, geoPath, type GeoProjection } from 'd3-geo'
 import type { MultiPolygon } from 'geojson'
 import raw from '../engine/world.json'
-import { ISLANDS, ROUTES, kindOf } from '../engine/map'
+import { ISLANDS, ROUTES } from '../engine/map'
 import type { Board } from '../engine/board'
+import { CONFIG } from '../engine/config'
 import { ar, t } from '../i18n/ar'
 import { COLORS, DEEP, Icon } from './art'
 import { flagOf, lookOf } from '../shop'
@@ -18,6 +19,16 @@ function lighthouse(c: CanvasRenderingContext2D, x: number, y: number, k: number
   const poly = (f: string, p: number[]) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(x + p[i] * k, y + p[i + 1] * k); c.closePath(); c.fill() }
   poly(lit ? '#F7F3E8' : '#6D8F96', [-4.5, 8, -3, -8, 3, -8, 4.5, 8]); poly(lit ? '#D9503F' : '#456871', [-4, 3, -3.6, -2, 3.6, -2, 4, 3])
   poly(lit ? '#FFE9A8' : '#1A3A43', [-3, -8, -3, -13, 3, -13, 3, -8]); poly(lit ? '#D9503F' : '#456871', [-4.5, -13, 0, -17.5, 4.5, -13])
+}
+/** A home lighthouse in three parts: the lamp breaks first, then the middle, then the foot. */
+function tower(c: CanvasRenderingContext2D, x: number, y: number, k: number, part: number) {
+  if (part >= 3) return lighthouse(c, x, y, k, true)
+  const poly = (f: string, p: number[]) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(x + p[i] * k, y + p[i + 1] * k); c.closePath(); c.fill() }
+  if (part === 2) { poly('#F7F3E8', [-4.5, 8, -3.2, -6, -1.6, -9, -0.4, -5.5, 1, -8, 3.2, -5, 4.5, 8]); poly('#D9503F', [-4, 3, -3.6, -2, 3.6, -2, 4, 3]) }
+  else poly('#F7F3E8', [-4.5, 8, -3.9, 2, -2, 0, -0.6, 3, 1.4, 0.5, 4, 3, 4.5, 8])
+  poly('#C9BFA8', [-10, 8.5, -8.5, 5.5, -6, 6, -5, 8.5]); poly('#D9503F', [5, 8.5, 6, 6, 8.5, 5, 10, 8.5])
+  c.strokeStyle = '#0B2F3A'; c.lineWidth = 1.1 * k; c.beginPath(); c.moveTo(x - 1 * k, y + 1 * k); c.lineTo(x + 0.6 * k, y + 4 * k); c.lineTo(x - 0.6 * k, y + 7.5 * k); c.stroke()
+  c.fillStyle = '#9AA6A877'; [[0, -11, 3], [3, -15, 4]].forEach(([a, b, r]) => { c.beginPath(); c.arc(x + a * k, y + (b + (part === 1 ? 7 : 0)) * k, r * k, 0, 7); c.fill() })
 }
 function mark(c: CanvasRenderingContext2D, s: number, x: number, y: number, r: number) {
   c.beginPath()
@@ -108,10 +119,10 @@ export function World({ m, options, chosen, onPick, view, setView, fixed, turned
       ISLANDS.map(i => i.id).sort((a, b) => Number(opts.includes(b)) - Number(opts.includes(a))).forEach(id => {
         const i = ISLANDS[id]; if (!seen(i.at)) return
         const q = p(i.at); if (!q) return
-        const isle = st.islands[id], own = isle.owner === null ? null : st.players[isle.owner], kind = kindOf(id, m.homes), home = own?.home === id, can = opts.includes(id)
+        const isle = st.islands[id], own = isle.owner === null ? null : st.players[isle.owner], kind = m.kind(id), home = own?.home === id, can = opts.includes(id)
         const z = k * (home ? 1.35 : 0.95)
         if (own) { const g = ctx.createRadialGradient(q[0], q[1] - 9 * z, 0, q[0], q[1] - 9 * z, 24 * z); g.addColorStop(0, '#FFE9A8CC'); g.addColorStop(1, '#FFE9A800'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q[0], q[1] - 9 * z, 24 * z, 0, 7); ctx.fill() }
-        lighthouse(ctx, q[0], q[1], z, !!own && !(home && own.dimmed))
+        if (own && home) tower(ctx, q[0], q[1], z, Math.ceil(own.walls / CONFIG.walls * 3)); else lighthouse(ctx, q[0], q[1], z, !!own)
         if (own) mark(ctx, own.captain, q[0] + 9 * z, q[1] - 13 * z, 5 * z)
         if (kind === 'pearl') [-1, 1].forEach(v => { ctx.beginPath(); ctx.arc(q[0] + v * 8 * z, q[1] + 6 * z, 3 * z, 0, 7); ctx.fillStyle = '#F6EFE6'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#0B2F3A'; ctx.stroke() })
         if (kind === 'reef') { ctx.strokeStyle = '#FFB3A6'; ctx.lineWidth = 1.8 * z; ctx.beginPath(); ctx.moveTo(q[0] - 7 * z, q[1] - 8 * z); ctx.lineTo(q[0] - 11 * z, q[1] - 2 * z); ctx.lineTo(q[0] - 7 * z, q[1] - 2 * z); ctx.lineTo(q[0] - 11 * z, q[1] + 5 * z); ctx.stroke() }

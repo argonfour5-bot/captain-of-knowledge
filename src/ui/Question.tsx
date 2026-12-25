@@ -6,21 +6,25 @@ import { ar, t } from '../i18n/ar'
 import { CAT_ICON, COLORS, Captain, Drop, HELP_ICON, Icon } from './art'
 import { ArrowIn, Dial } from './Dial'
 import type { Req } from './human'
-import { play } from './sound'
+import { play, say } from './sound'
 
-function Timer({ start, limit, over }: { start: number; limit: number; over: boolean }) {
+function Timer({ start, limit, over, race }: { start: number; limit: number; over: boolean; race: boolean }) {
   const [, tick] = useState(0)
   useEffect(() => { if (over) return; const i = setInterval(() => tick(n => n + 1), 200); return () => clearInterval(i) }, [over, start])
   const sec = over ? 99 : Math.ceil((start + limit - performance.now()) / 1000)
-  useEffect(() => { if (sec > 0 && sec <= 5) play('tick') }, [sec])
+  useEffect(() => { if (sec > 0 && sec <= 5) play('tick'); else if (race && !over && sec > 0) play('tock') }, [sec])
   const left = over ? 0 : Math.max(0, start + limit - performance.now())
   return <div className={`timer${left < 5000 && !over ? ' low' : ''}`} role="timer"><i style={{ transform: `scaleX(${left / limit})` }} /><b>{over ? '' : Math.ceil(left / 1000)}</b></div>
 }
+/** The parts of the home lighthouse that still stand. */
+const Parts = ({ left }: { left: number }) => { const all = Math.max(CONFIG.walls, left); return <p className="parts" role="img" aria-label={t('wallsLeft', { n: left, m: all })}>{Array.from({ length: all }, (_, i) => <i key={i} className={i < left ? '' : 'gone'} />)}<span>{t('wallsLeft', { n: left, m: all })}</span></p> }
 const nf = (n: number, year: boolean) => (year ? `${n}` : n.toLocaleString('en-US'))
 
 export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Extract<Phase, { k: 'mcq' | 'est' }>; req: Req | null; me: number; waiting: boolean; onNext: () => void }) {
   const [val, setVal] = useState(''), [mine, setMine] = useState<number | null>(null)
   useEffect(() => { setVal(''); setMine(null) }, [ph.q.id])
+  // Here the faster captain wins when two arrows land equally close, so the captain's voice hurries everyone.
+  useEffect(() => { if (ph.k === 'est' && !ph.replies) void say('fast') }, [ph.q.id])
   const P = m.state.players, over = !!ph.replies, q = ph.q
   const isle = ph.island === null ? '' : ar.islands[ph.island]
   const head = ph.k === 'est' ? (ph.mode === 'tide' ? t('tideQ') : t('tieQ', { p: P[ph.players[0]].name, o: P[ph.players[1]].name }))
@@ -40,7 +44,8 @@ export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Ex
 
   return <section className="sheet" aria-live="polite">
     <header><span className="chip"><Icon d={CAT_ICON[q.cat]} />{t(q.cat)}</span><span className="who">{head}</span></header>
-    <Timer start={ph.start} limit={ph.limit} over={over} />
+    <Timer start={ph.start} limit={ph.limit} over={over} race={ph.k === 'est'} />
+    {ph.k === 'mcq' && ph.walls !== undefined && <Parts left={over && ph.replies![ph.players[0]].value === ph.q.right && ph.replies![ph.players[1]].value !== ph.q.right ? ph.walls - 1 : ph.walls} />}
     <h2>{q.text}</h2>
 
     {ph.k === 'mcq' && <div className="opts">{ph.q.options.map((o, i) => {

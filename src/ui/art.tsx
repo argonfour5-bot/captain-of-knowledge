@@ -1,4 +1,6 @@
+import { useContext } from 'react'
 import { flagOf, lookOf } from '../shop'
+import { Pics } from './pic'
 import { Back, Extra, Hat, flagUri, shipParts, type Part } from './shopart'
 export const COLORS = ['#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF']
 export const DEEP = ['#8A5A12', '#8E2A20', '#146B52', '#4B3A9E']
@@ -25,7 +27,10 @@ function Cap({ c }: { c: number }) {
   </g>
 }
 export function Captain({ c, look }: { c: number; look?: string }) {
-  const l = lookOf(look), f = flagOf(l.flag)
+  const l = lookOf(look), f = flagOf(l.flag), pic = useContext(Pics)[c]
+  const flag = f && <g><rect x="2" y="75" width="35" height="24" rx="4" fill="#fff" /><image x="3.500" y="76.500" width="32" height="21" preserveAspectRatio="none" href={flagUri(f)} /></g>
+  // A player's own photo takes the place of the drawn face. The hat he bought stays on top.
+  if (pic) return <svg className="cap" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill={DEEP[c]} /><image width="100" height="100" preserveAspectRatio="xMidYMid slice" href={pic} />{l.hat && <g transform="translate(29 1) scale(.42)"><Hat id={l.hat} /></g>}<rect x="2.500" y="2.500" width="95" height="95" rx="18" fill="none" stroke={COLORS[c]} strokeWidth="5" />{flag}</svg>
   return <svg className="cap" viewBox="0 0 100 100" aria-hidden="true">
     <rect width="100" height="100" fill={DEEP[c]} />
     {l.back ? <Back id={l.back} /> : <circle cx="50" cy="46" r="38" fill={COLORS[c]} opacity=".22" />}
@@ -43,7 +48,7 @@ export function Captain({ c, look }: { c: number; look?: string }) {
     {c === 3 && <g fill="none" stroke="#F4F1E6" strokeWidth="2.2"><circle cx="41" cy="57" r="7.5" /><circle cx="59" cy="57" r="7.5" /><path d="M48.500 57h3" /></g>}
     {c === 0 && <path d="M26 50C28 72 34 82 50 84C66 82 72 72 74 50L80 62C80 86 64 94 50 94S20 86 20 62Z" fill="#1E6374" />}
     {l.hat ? <Hat id={l.hat} /> : <Cap c={c} />}{l.extra && <Extra id={l.extra} />}
-    {f && <g><rect x="2" y="75" width="35" height="24" rx="4" fill="#fff" /><image x="3.500" y="76.500" width="32" height="21" preserveAspectRatio="none" href={flagUri(f)} /></g>}
+    {flag}
   </svg>
 }
 /** Four different little ships, one for each captain, with the sail and flag from the shop. */
@@ -69,6 +74,9 @@ export const CAT_ICON: Record<string, string> = {
   sci: 'M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M7.500 15h9', sport: 'M12 3a9 9 0 100 18 9 9 0 000-18ZM5.500 6c4 3 4 9 0 12M18.500 6c-4 3-4 9 0 12',
   lang: 'M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2ZM12 6v14', food: 'M3 12h18a9 9 0 01-18 0ZM8 8c-1-2 1-2 0-4M13 8c-1-2 1-2 0-4',
   tech: 'M7 7h10v10H7ZM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', art: 'M12 3a9 9 0 100 18c2 0 2-2 1-3s0-3 2-3h3c2 0 3-2 3-4 0-5-4-8-9-8ZM8 10h.01M12 7h.01M16 10h.01',
+  tv: 'M3 6h18v12H3ZM8 21h8M8 2l4 4 4-4', song: 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0ZM20 16a3 3 0 11-6 0 3 3 0 016 0Z', game: 'M7 8h10a5 5 0 015 5c0 3-1 5-3 5s-2-3-4-3H9c-2 0-2 3-4 3s-3-2-3-5a5 5 0 015-5ZM7 11v3M5.500 12.500h3M16 11h.01M18 13h.01',
+  car: 'M3 16v-4l2-5h12l4 5v4ZM3 12h18M7 19a2 2 0 100-4 2 2 0 000 4ZM17 19a2 2 0 100-4 2 2 0 000 4Z', animal: 'M12 12c3 0 5 3 5 5s-2 3-5 3-5-1-5-3 2-5 5-5ZM6 11a2 2 0 100-4 2 2 0 000 4ZM18 11a2 2 0 100-4 2 2 0 000 4ZM10 8a2 2 0 100-4 2 2 0 000 4ZM15 8a2 2 0 100-4 2 2 0 000 4Z',
+  lead: 'M12 12a4 4 0 100-8 4 4 0 000 8ZM4 21c0-5 4-7 8-7s8 2 8 7ZM12 14v5', gen: 'M12 3a9 9 0 100 18 9 9 0 000-18ZM9 9c0-4 6-4 6 0 0 2-3 2-3 5M12 17h.01',
 }
 export const HELP_ICON = { spyglass: 'M4 14l10-6 3 5-10 6ZM14 8l4-3 3 6-4 2M7 19l-2-6', hourglass: 'M6 3h12M6 21h12M7 3c0 6 10 6 10 18M17 3c0 6-10 6-10 18' }
 export const Icon = ({ d }: { d: string }) => <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>

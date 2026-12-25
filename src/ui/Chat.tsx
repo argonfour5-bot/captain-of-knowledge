@@ -19,7 +19,7 @@ export function useChat(m: Board, room?: Talk): Talk {
   useEffect(() => {
     if (room || ph.k !== 'news' || Math.random() > 0.4) return
     const P = m.state.players, win = ph.player, lose = ph.other
-    if (['taken', 'held', 'homeHit'].includes(ph.key) && P[win].bot) later(500, win, any(live().lists.botGood))
+    if (['taken', 'held', 'homeHit', 'siegeHeld', 'conquered'].includes(ph.key) && P[win].bot) later(500, win, any(live().lists.botGood))
     else if (lose !== null && P[lose].bot) later(500, lose, any(live().lists.botBad))
   }, [ph])
   const send = (raw: string) => {

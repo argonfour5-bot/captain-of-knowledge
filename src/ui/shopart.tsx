@@ -78,6 +78,7 @@ export function ArrowTail({ id, c, deep }: { id?: string; c: string; deep: strin
 
 /** Emotes: a little drop of lamp oil with a lot of feelings. */
 export function Emote({ id }: { id: string }) {
+  if (id === 'd_call') return <Call />
   const line = { fill: 'none', stroke: '#2B1A02', strokeWidth: 4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }, tear = '#5CC4F2'
   const dots = <g fill="#2B1A02"><circle cx="39" cy="57" r="4.500" /><circle cx="61" cy="57" r="4.500" /></g>, happy = <path {...line} d="M33 58q6-8 12 0M55 58q6-8 12 0" />
   const body = id === 'b_angry' ? '#F2694F' : id === 'c_fire' ? '#FF9A3D' : id === 'a_wow' ? '#FFD98A' : G
@@ -93,12 +94,28 @@ export function Emote({ id }: { id: string }) {
     b_cool: <><path d="M26 50H74V54H72Q71 66 60 66T50 54Q49 66 39 66T28 54H26Z" fill="#111A1F" /><path d="M34 54L40 62M57 54L63 62" stroke="#7FD3D8" strokeWidth="3" /><path {...line} d="M42 75q12 5 18-5" /></>,
     b_clap: <>{happy}<path {...line} d="M40 68q10 8 20 0" /><g className="em-hand" fill={G} stroke={GD} strokeWidth="3"><ellipse cx="43" cy="85" rx="8" ry="11" transform="rotate(18 43 85)" /><ellipse cx="57" cy="85" rx="8" ry="11" transform="rotate(-18 57 85)" /></g><path d="M50 98v0M22 82l-8-4M78 82l8-4M24 93l-8 3M76 93l8 3" stroke="#EAF4F1" strokeWidth="4" strokeLinecap="round" /></>,
     c_king: <>{happy}<path {...line} d="M40 70q10 9 20 0" /><path d="M31 32L27 8L40 19L50 3L60 19L73 8L69 32Q50 38 31 32Z" fill="#FFF0BF" stroke={GD} strokeWidth="3" strokeLinejoin="round" /><circle cx="50" cy="24" r="4.500" fill={R} /></>,
+    c_67: <>{happy}<path d="M37 68H63Q62 82 50 82T37 68Z" fill="#7A2618" stroke="#2B1A02" strokeWidth="3" /><g className="em-six"><path d="M22 74Q8 74 6 62" fill="none" stroke={GD} strokeWidth="6" strokeLinecap="round" /><path d="M-6 57Q6 66 18 57" fill={G} stroke={GD} strokeWidth="3" /><text x="6" y="50" textAnchor="middle" fontFamily="Lalezar,sans-serif" fontSize="40" fill="#fff" stroke="#2B1A02" strokeWidth="5" paintOrder="stroke">6</text></g><g className="em-seven"><path d="M78 74Q92 74 94 62" fill="none" stroke={GD} strokeWidth="6" strokeLinecap="round" /><path d="M82 57Q94 66 106 57" fill={G} stroke={GD} strokeWidth="3" /><text x="94" y="50" textAnchor="middle" fontFamily="Lalezar,sans-serif" fontSize="40" fill="#fff" stroke="#2B1A02" strokeWidth="5" paintOrder="stroke">7</text></g></>,
     c_fire: <>{dots}<path {...line} d="M32 48l12 4M68 48l-12 4" /><path d="M38 69H62Q60 81 50 81T38 69Z" fill="#fff" stroke="#2B1A02" strokeWidth="3" /></>,
   }
   return <svg className={`emote em-${id}`} viewBox="0 0 100 104" aria-hidden="true">
     {id === 'c_fire' && <path className="em-up" d="M50-2C60 14 78 16 84 34C90 30 91 24 90 20C102 44 100 94 50 100C0 94-2 44 10 20C9 24 10 30 16 34C22 16 40 14 50-2Z" fill={R} />}
     <path d="M50 10C62 32 82 42 82 66A32 31 0 0118 66C18 42 38 32 50 10Z" fill={body} stroke={id === 'b_angry' ? '#A33020' : GD} strokeWidth="3.500" /><path d="M31 47Q27 53 26 60" stroke="#fff" strokeWidth="5" strokeLinecap="round" fill="none" opacity=".6" />
     {face[id]}
+  </svg>
+}
+/** The call: our own silly sailor with a phone that is far too big for him. The words are a saying that went around the Arab internet. */
+function Call() {
+  const o = { stroke: '#2B1A02', strokeWidth: 4, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
+  return <svg className="emote em-d_call" viewBox="-22 -34 144 140" aria-hidden="true">
+    <g className="em-say"><path d="M-12-30H112Q120-30 120-22V-6Q120 2 112 2H62L52 12L46 2H-12Q-20 2-20-10V-22Q-20-30-12-30Z" fill="#fff" stroke="#2B1A02" strokeWidth="3" /><text x="50" y="-8" textAnchor="middle" direction="rtl" fontFamily="Cairo,sans-serif" fontWeight="700" fontSize="17" fill="#1C6B52">العفوية تتصل بكَ</text></g>
+    <path d="M50 14C64 32 88 40 88 68A38 34 0 0112 68C12 40 36 32 50 14Z" fill="#FFB45C" {...o} />
+    <path d="M44 20Q34 8 42 2M50 16Q50 4 58 4" fill="none" {...o} />
+    <circle cx="36" cy="54" r="13" fill="#fff" {...o} /><circle cx="61" cy="50" r="9" fill="#fff" {...o} /><circle cx="42" cy="57" r="4.500" fill="#2B1A02" /><circle cx="56" cy="51" r="3.500" fill="#2B1A02" />
+    <path d="M24 36L40 40M56 36L70 32" fill="none" {...o} />
+    <path d="M26 70Q48 78 68 68Q68 94 47 94T26 70Z" fill="#7A2618" {...o} /><path d="M36 74V82H46V76.500Z" fill="#fff" stroke="#2B1A02" strokeWidth="2.500" /><path d="M36 90Q46 80 60 87Q55 94 47 94T36 90Z" fill="#FF7E8C" />
+    <path d="M20 66q-10 6-6 14q8 0 8-9Z" fill="#5CC4F2" />
+    <g className="em-ring"><rect x="78" y="34" width="26" height="48" rx="7" fill="#26313B" {...o} transform="rotate(12 91 58)" /><rect x="82" y="40" width="18" height="33" rx="3" fill="#62DDB4" transform="rotate(12 91 58)" /><path d="M85 58q6-8 12 0l-3 3-2-2h-3l-2 2Z" fill="#fff" transform="rotate(12 91 58)" /><path d="M108 28q8 6 8 16M104 36q4 3 4 9M74 90q-6-2-9-8" fill="none" stroke="#FFE45C" strokeWidth="4" strokeLinecap="round" /></g>
+    <path d="M84 78Q92 88 98 76" fill="none" stroke="#B5761B" strokeWidth="9" strokeLinecap="round" />
   </svg>
 }
 /** What everybody sees behind the winner. */

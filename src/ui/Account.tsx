@@ -1,3 +1,4 @@
+import { Pics, shrink } from './pic'
 import { useEffect, useState } from 'react'
 import { t, type Key } from '../i18n/ar'
 import { live } from '../live'
@@ -44,11 +45,18 @@ export function Me({ p, rank, change, back, out, shop }: { shop?: () => void; p:
   useEffect(() => { import('../net/account').then(setApi, () => setMsg('netFail')) }, [])
   const id = api?.who()
   const save = async () => { setBusy(true); try { change(await api!.rename(name, cap)); setMsg('saved') } catch { setMsg('saveFail') } setBusy(false) }
+  const pic = async (f: File | null) => {
+    setBusy(true); setMsg(null); let small: string | null = null
+    try { small = f && await shrink(f) } catch { setBusy(false); return setMsg('picBad') }
+    try { change(await api!.photo(small)); setMsg('saved') } catch { setMsg('saveFail') } setBusy(false)
+  }
   const word = async () => { setBusy(true); try { await (await import('../net/fire')).ownerSetPassword(pass); setPass(''); setMsg('passSaved') } catch (e) { setMsg(String((e as { code?: string }).code).includes('recent') ? 'passAgain' : 'saveFail') } setBusy(false) }
   return <main className="room me"><header><h1>{t('myAccount')}</h1><button className="ghost" onClick={back}>{t('menu')}</button></header>
     <section className="tank"><Drop /><b>{p.oil.toLocaleString('en')}</b><span>{t('oilBalance')}</span></section>{shop && <button className="big" onClick={shop}>{t('shop')}</button>}<p>{t('tankNote')}</p>
     <section className="grade"><div><Lv n={levelOf(p.xp).level} /><b>{t('level_')} {levelOf(p.xp).level}</b><span>{rank}</span></div><Road xp={p.xp} note /><p>{t('levelHow', { n: live().rules.lvOil, m: live().rules.lvBig })}</p></section>
     <section><dl><div><dt>{t('rank')}</dt><dd>{rank}</dd></div><div><dt>{t('games')}</dt><dd>{p.games}</dd></div><div><dt>{t('wins')}</dt><dd>{p.wins}</dd></div></dl></section>
+    {(live().features.photos || p.pic) && <section className="mypic"><h2>{t('picture')}</h2><Pics.Provider value={p.pic ? { [p.captain]: p.pic } : {}}><Captain c={p.captain} look={p.look} /></Pics.Provider>
+      <div>{live().features.photos && <label className={`big${busy || !api ? ' wait' : ''}`}><input type="file" id="mypic" accept="image/*" disabled={busy || !api} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pic(f) }} />{t(p.pic ? 'newPic' : 'addPic')}</label>}{p.pic && <button className="ghost" disabled={busy || !api} onClick={() => void pic(null)}>{t('dropPic')}</button>}</div><p>{t('picNote')}</p></section>}
     <section><label className="field">{t('name')}<input id="myname" value={name} maxLength={14} autoComplete="off" onChange={e => setName(e.target.value.replace(/[<>&"'`\\]/g, ''))} /></label>
       <fieldset className="crew"><legend>{t('captain')}</legend>{ar.captains.map((n, c) => <label key={c}><input type="radio" name="mycap" checked={cap === c} onChange={() => setCap(c)} /><span style={{ '--c': COLORS[c] } as React.CSSProperties}><Captain c={c} look={p.look} /><b><Badge c={c} />{n}</b></span></label>)}</fieldset>
       <button className="big" disabled={busy || !api || !name.trim() || (name === p.name && cap === p.captain)} onClick={save}>{t('keep')}</button></section>
