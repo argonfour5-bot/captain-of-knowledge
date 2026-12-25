@@ -52,7 +52,7 @@ describe('friends room', () => {
   }, 60000)
   it('ignores bad messages and refuses a fifth player', async () => {
     const h = host(); let link!: Link; const a: Link = { send: () => {}, close: () => {}, onData: () => {}, onClose: () => {} }; h.accept(a); link = a
-    for (const x of [null, 5, 'x', {}, { t: 'act', n: 1, v: 1 }, { t: 'hello' }, { t: 'hello', v: 2, key: 'short' }, { t: 'say', text: 'x' }]) link.onData(x)
+    for (const x of [null, 5, 'x', {}, { t: 'act', n: 1, v: 1 }, { t: 'hello' }, { t: 'hello', v: 3, key: 'short' }, { t: 'say', text: 'x' }]) link.onData(x)
     expect(h.seats.length).toBe(1); expect(h.lines.length).toBe(0)
     const w = wire(h), g = [1, 2, 3, 4].map(n => new GuestRoom({ name: 'x'.repeat(50), captain: 99 }, key(n), w.dial, fast, () => {}, 5)); await new Promise(r => setTimeout(r, 40))
     expect(h.seats.length).toBe(4); expect(h.seats.every(s => s.name.length <= 14)).toBe(true); expect(g.filter(x => x.status === 'full').length).toBe(1); h.close(); g.forEach(x => x.close())
