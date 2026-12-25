@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { Row } from '../net/account'
 import { CATEGORIES, type Category, type Choice, type Estimate } from '../engine/types'
-import { t, type Key } from '../i18n/ar'
-import { FEATURES, LISTS, RULES, normalize, question, setLive, useLive, type ListName, type Live, type Rule, type SoundKey } from '../live'
+import { KEYS, ar, t, type Key } from '../i18n/ar'
+import { COLOR_DEFAULTS, FEATURES, GROUPS, LISTS, RULES, normalize, question, setLive, useLive, type ListName, type Live, type Rule, type SoundKey } from '../live'
 import { BANK } from '../questions/ar'
 import { Icon } from './art'
 import { SOUND_NAMES, play, refreshSea, wake } from './sound'
 
-const TABS = ['notes', 'sounds', 'rules', 'questions', 'switches'] as const
+const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'switches', 'players'] as const
 const same = (a: Live, b: Live) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The owner's control panel. `save` is where the changes go; the server decides again who may write there. */
@@ -18,11 +19,14 @@ export function Owner({ save, back, local, extra }: { extra?: React.ReactNode; s
   const publish = async (v: Live) => { setBusy(true); try { await save(v); setBefore(saved); setSaved(v); setLive(v); setMsg(local ? 'publishedHere' : 'published') } catch { setMsg('saveFail') } setBusy(false) }
   return <main className="owner">
     <header><h1>{t('owner')}</h1><button className="ghost" onClick={() => { setLive(saved); refreshSea(); back() }}>{t('menu')}</button></header>
-    <nav className="tabs">{TABS.map(x => <button key={x} aria-pressed={tab === x} onClick={() => { wake(); setTab(x) }}>{t(`tab_${x}` as Key)}</button>)}</nav>
+    <nav className="tabs">{TABS.filter(x => x !== 'players' || !local).map(x => <button key={x} aria-pressed={tab === x} onClick={() => { wake(); setTab(x) }}>{t(`tab_${x}` as Key)}</button>)}</nav>
     {tab === 'notes' && <Notes live={live} put={put} />}
     {tab === 'sounds' && <Sounds live={live} put={put} />}
-    {tab === 'rules' && <section><p className="hint">{t('rulesHint')}</p>{(Object.keys(RULES) as Rule[]).map(k => <Range key={k} label={t(`r_${k}` as Key)} value={live.rules[k]} lo={RULES[k][1]} hi={RULES[k][2]} def={RULES[k][0]} set={v => put({ rules: { ...live.rules, [k]: v } })} />)}</section>}
+    {tab === 'rules' && <section><p className="hint">{t('rulesHint')}</p>{Object.entries(GROUPS).map(([g, keys]) => <details key={g} open={g === 'war'}><summary>{t(`g_${g}` as Key)}</summary>{(keys as readonly Rule[]).map(k => <Range key={k} label={t(`r_${k}` as Key)} value={live.rules[k]} lo={RULES[k][1]} hi={RULES[k][2]} def={RULES[k][0]} set={v => put({ rules: { ...live.rules, [k]: v } })} />)}</details>)}</section>}
     {tab === 'questions' && <Questions live={live} put={put} />}
+    {tab === 'texts' && <Texts live={live} put={put} />}
+    {tab === 'look' && <Look live={live} put={put} />}
+    {tab === 'players' && <Players />}
     {tab === 'switches' && <section>{FEATURES.map(k => <Switch key={k} label={t(`f_${k}` as Key)} on={live.features[k]} set={v => put({ features: { ...live.features, [k]: v } })} />)}{extra}</section>}
     <footer>
       {msg && <p role="status">{t(msg)}</p>}
@@ -71,6 +75,30 @@ function Sounds({ live, put }: Part) {
       <Range label={t('pitch')} value={s.each[k].pitch} lo={50} hi={200} def={100} unit="%" set={pitch => one(k, { pitch })} /></details>)}
   </section>
 }
+/** Every word of the game, and the names of captains and regions. */
+function Texts({ live, put }: Part) {
+  const [find, setFind] = useState(''), [more, setMore] = useState(30)
+  const keys = KEYS.filter(k => !find || ar[k].includes(find) || (live.texts[k] ?? '').includes(find))
+  const names = (k: 'captains' | 'regions', title: Key, max: number) => <details><summary>{t(title)}</summary>{live[k].map((n, i) => <input key={i} aria-label={`${t(title)} ${i + 1}`} defaultValue={n} maxLength={max} onBlur={e => { if (e.target.value.trim() !== n) put({ [k]: live[k].map((x, j) => (j === i ? e.target.value : x)) }) }} />)}</details>
+  return <section><p className="hint">{t('textsHint')}</p>{names('captains', 'capNames', 14)}{names('regions', 'regNames', 40)}
+    <input id="findtext" value={find} placeholder={t('findText')} aria-label={t('findText')} onChange={e => { setFind(e.target.value); setMore(30) }} />
+    {keys.slice(0, more).map(k => { const own = live.texts[k], drop = () => { const x = { ...live.texts }; delete x[k]; put({ texts: x }) }; return <div key={k + (own ?? '')} className="line"><textarea rows={ar[k].length > 45 ? 3 : 1} maxLength={300} aria-label={ar[k]} defaultValue={own ?? ar[k]} onBlur={e => { const v = e.target.value.trim(); if (v !== (own ?? ar[k])) { if (!v || v === ar[k]) drop(); else put({ texts: { ...live.texts, [k]: v } }) } }} />{own && <button className="link" onClick={drop}>{t('original')}: {ar[k]}</button>}</div> })}
+    {keys.length > more && <button className="ghost" onClick={() => setMore(more + 60)}>{t('more')}</button>}</section>
+}
+function Look({ live, put }: Part) {
+  return <section><p className="hint">{t('lookHint')}</p>{live.colors.map((c, i) => <div key={i} className="paint"><label>{i < 5 ? t(`k${i}` as Key) : t('capColor', { p: live.captains[i - 5] })}<input type="color" value={c} onChange={e => put({ colors: live.colors.map((x, j) => (j === i ? e.target.value : x)) })} /></label>{c !== COLOR_DEFAULTS[i] && <button className="link" onClick={() => put({ colors: live.colors.map((x, j) => (j === i ? COLOR_DEFAULTS[i] : x)) })}>{t('original')}</button>}</div>)}</section>
+}
+/** Players with an account. This list is read and changed directly on the server, not with "publish". */
+function Players() {
+  const [rows, setRows] = useState<Row[] | null>(null), [find, setFind] = useState(''), [msg, setMsg] = useState<Key | null>(null), [open, setOpen] = useState<string | null>(null), [oil, setOil] = useState('')
+  const load = () => { setMsg(null); import('../net/account').then(a => a.players()).then(setRows, () => setMsg('netFail')) }
+  useEffect(load, [])
+  const save = async (r: Row) => { try { await (await import('../net/account')).setOil(r.id, +oil); setRows(rows!.map(x => (x.id === r.id ? { ...x, oil: +oil } : x))); setOpen(null); setMsg('saved') } catch { setMsg('saveFail') } }
+  const shown = rows?.filter(r => !find || r.name.includes(find)) ?? []
+  return <section><p className="hint">{t('playersHint')}</p><div className="search"><input value={find} placeholder={t('name')} aria-label={t('name')} onChange={e => setFind(e.target.value)} /><button className="ghost" onClick={load}>{t('refresh')}</button></div>
+    {msg && <p role="status">{t(msg)}</p>}{!rows && !msg && <p>{t('connecting')}</p>}{rows && !rows.length && <p>{t('noPlayers')}</p>}
+    <ul className="qs">{shown.map(r => <li key={r.id}>{open === r.id ? <form className="oilform" onSubmit={e => { e.preventDefault(); void save(r) }}><input inputMode="numeric" autoFocus aria-label={t('giveOil', { p: r.name })} value={oil} onChange={e => setOil(e.target.value.replace(/\D/g, '').slice(0, 7))} /><button disabled={!oil}>{t('keep')}</button></form> : <button className="word" onClick={() => { setOpen(r.id); setOil(`${r.oil}`) }}><b>{r.name}</b><small>{t('oil')} {r.oil} · {t('games')} {r.games} · {t('wins')} {r.wins}</small></button>}</li>)}</ul></section>
+}
 type Draft = { id: string; type: 'mcq' | 'est'; cat: Category; diff: number; text: string; right: string; w1: string; w2: string; w3: string; answer: string; unit: string; fact: string; from?: string }
 const blank = (): Draft => ({ id: `x-${Date.now().toString(36)}`, type: 'mcq', cat: 'geo', diff: 2, text: '', right: '', w1: '', w2: '', w3: '', answer: '', unit: '', fact: '' })
 function Questions({ live, put }: Part) {
@@ -84,6 +112,7 @@ function Questions({ live, put }: Part) {
     put({ extra: [...live.extra.filter(x => x.id !== q.id), q], hidden: d.from && !live.hidden.includes(d.from) ? [...live.hidden, d.from] : live.hidden }); setD(null)
   }
   const F = (k: keyof Draft, label: Key, max: number, numeric = false) => <label className="field">{t(label)}<input value={`${d![k] ?? ''}`} maxLength={max} inputMode={numeric ? 'numeric' : undefined} onChange={e => setD({ ...d!, [k]: numeric ? e.target.value.replace(/\D/g, '') : e.target.value })} /></label>
+  const topics = <details><summary>{t('cats')} <b>{CATEGORIES.filter(c => live.cats[c]).length}</b></summary>{CATEGORIES.map(c => <Switch key={c} label={t(c)} on={live.cats[c]} set={v => put({ cats: { ...live.cats, [c]: v } })} />)}</details>
   if (d) return <section className="draftq">
     <div className="seg">{(['mcq', 'est'] as const).map(k => <label key={k}><input type="radio" name="kind" checked={d.type === k} onChange={() => setD({ ...d, type: k })} /><span>{t(`k_${k}` as Key)}</span></label>)}</div>
     <label className="field">{t('qText')}<textarea rows={2} maxLength={160} value={d.text} onChange={e => setD({ ...d, text: e.target.value })} /></label>
@@ -93,7 +122,7 @@ function Questions({ live, put }: Part) {
     <Range label={t('qDiff')} value={d.diff} lo={1} hi={5} def={2} set={diff => setD({ ...d, diff })} />
     {bad && <p className="oops" role="alert">{t('qBad')}</p>}
     <div className="two"><button className="big" onClick={keep}>{t('qSave')}</button><button className="ghost" onClick={() => setD(null)}>{t('cancel')}</button></div></section>
-  return <section><button className="big" onClick={() => { setBad(false); setD(blank()) }}>{t('qNew')}</button>
+  return <section><button className="big" onClick={() => { setBad(false); setD(blank()) }}>{t('qNew')}</button>{topics}
     <div className="search"><input id="find" value={find} placeholder={t('search')} aria-label={t('search')} onChange={e => { setFind(e.target.value); setMore(25) }} /><select aria-label={t('qCat')} value={cat} onChange={e => { setCat(e.target.value as Category | ''); setMore(25) }}><option value="">{t('all')}</option>{CATEGORIES.map(c => <option key={c} value={c}>{t(c)}</option>)}</select></div>
     <p className="hint">{t('qCount', { n: shown.length, m: live.hidden.length })}</p>
     <ul className="qs">{shown.slice(0, more).map(q => { const own = q.id.startsWith('x-'), off = live.hidden.includes(q.id); return <li key={q.id} className={off ? 'off' : ''}><button className="word" onClick={() => open(q)}><b>{q.text}</b><small>{t(q.cat)} · {q.type === 'mcq' ? q.right : `${q.answer} ${q.unit}`}{own ? ` · ${t('mine')}` : ''}</small></button>

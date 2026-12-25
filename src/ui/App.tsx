@@ -10,16 +10,19 @@ import { seeded } from '../engine/rng'
 import type { Clock, Level } from '../engine/types'
 import { ar, t, type Key } from '../i18n/ar'
 import { Badge, COLORS, Captain, Drop, Harbor, Icon } from './art'
+import type { Pot } from '../net/room'
 import { Human, type Req } from './human'
-import { Gate, GuestLobby, HostLobby } from './Friends'
+import { BetBox, Gate, GuestLobby, HostLobby, type TableBet } from './Friends'
 import { Question } from './Question'
 import { World, type View } from './World'
 import { ChatPanel, useChat, type Talk } from './Chat'
 import { buzz, play, refreshSea, setSound, wake } from './sound'
-import { applyRules, bank, setLive, useLive, type Live } from '../live'
+import { applyRules, bank, live, setLive, useLive, type Live } from '../live'
 import { onBack } from './native'
 import { Owner } from './Owner'
 import { OwnerGate } from './OwnerGate'
+import { Me, SignIn, Stake } from './Account'
+import type { Change, Profile } from '../net/account'
 import { FIREBASE } from '../net/project'
 
 const clock: Clock = { now: () => performance.now(), sleep: ms => new Promise(r => setTimeout(r, ms)) }
@@ -38,7 +41,7 @@ async function pullLive() {
     setLive(JSON.parse(s)); lastLive = s; refreshSea(); localStorage.setItem(LIVE_COPY, s)
   } catch { /* offline: the last copy is used */ }
 }
-interface Save { name: string; captain: number; level: Level; rivals: number; games: number; wins: number; xp: number; muted: boolean; music: boolean; owner?: boolean; seen: string[]; taught: boolean; view: View; quiet: boolean }
+interface Save { name: string; captain: number; level: Level; rivals: number; games: number; wins: number; xp: number; muted: boolean; music: boolean; owner?: boolean; signed?: boolean; guest?: boolean; oil?: number; seen: string[]; taught: boolean; view: View; quiet: boolean }
 const FRESH: Save = { name: '', captain: 0, level: 'easy', rivals: 2, games: 0, wins: 0, xp: 0, muted: false, music: true, seen: [], taught: false, view: 'globe', quiet: false }
 const KEY = 'captain-of-knowledge'
 const load = (): Save => { try { return { ...FRESH, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return FRESH } }
@@ -72,10 +75,35 @@ export function App() {
   const [gate, setGate] = useState<string | null>(() => { const c = cleanCode(location.hash.slice(1)); return c.length === 5 && location.hash.length === 6 ? c : null })
   const [busy, setBusy] = useState(false), [error, setError] = useState<Key | null>(null)
   const put = (p: Partial<Save>) => setSave(s => ({ ...s, ...p }))
+  const set = live()
+  set.colors.slice(5).forEach((c, i) => { COLORS[i] = c })
+  // The account. The server holds it; this phone keeps a copy to show while it loads.
+  const [me, setMe] = useState<Profile | null>(null), [page, setPage] = useState<'sign' | 'me' | null>(null), [bet, setBet] = useState(0), [gain, setGain] = useState<string | null>(null), [tick, setTick] = useState(0)
+  const took = (p: Profile) => { setMe(p); put({ signed: true, guest: false, name: p.name, captain: p.captain, xp: p.xp, games: p.games, wins: p.wins, oil: p.oil }) }
+  const first = { name: save.name.trim(), captain: save.captain, xp: save.xp, games: save.games, wins: save.wins }
+  const signedOut = () => { setMe(null); setPage(null); setBet(0); put({ signed: false, oil: undefined, xp: 0, games: 0, wins: 0 }) }
+  useEffect(() => {
+    if (OWNER_PREVIEW || !save.signed) return
+    let on = true
+    const f = () => import('../net/account').then(async a => { const p = await a.current(first); if (!on) return; if (!p) return signedOut(); took(p); const q = await a.deliver(); if (on && q) took(q) }).catch(() => { /* offline: the copy is shown */ })
+    void f(); addEventListener('online', f); return () => { on = false; removeEventListener('online', f) }
+  }, [save.signed, tick])
+  /** Every finished match ends here: rank, wins and oil. */
+  const finish = (m: Board, my: number, seen: string[] | undefined, won: number) => {
+    const r = live().rules, place = m.ranking().indexOf(my), pl = m.state.players[my], oil = pl.oil + [r.place1, r.place2, r.place3, r.place4][place] + won
+    const c: Change = { oil: Math.min(400, oil), xp: [40, 20, 10, 5][place] + pl.correct * 2, games: 1, wins: place === 0 ? 1 : 0 }
+    if (seen) put({ seen })
+    if (!save.signed) { setGain(live().features.accounts && !OWNER_PREVIEW ? t('gainGuest', { n: c.oil! }) : null); return setSave(s => ({ ...s, games: s.games + 1, wins: s.wins + c.wins!, xp: s.xp + c.xp! })) }
+    setGain(t('gain', { n: c.oil! }))
+    void import('../net/account').then(a => a.result(c)).then(p => { if (p) took(p) }, () => { /* kept on the phone and sent later */ })
+  }
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private mode */ } setSound(!save.muted, save.music && !save.muted) }, [save])
   useEffect(() => () => game.current?.m.stop(), [])
 
-  const start = () => {
+  const start = async () => {
+    const stake = me && live().features.bets && bet <= me.oil ? bet : 0, level = save.level
+    if (stake) { setBusy(true); try { took(await (await import('../net/account')).pay(stake)) } catch { setBusy(false); setError('payFail'); return } setBusy(false) }
+    setError(null); setGain(null)
     wake(); play('bell'); game.current?.m.stop(); applyRules()
     const h = new Human(draw), rng = seeded(crypto.getRandomValues(new Uint32Array(1))[0])
     const others = [0, 1, 2, 3].filter(c => c !== save.captain).slice(0, save.rivals)
@@ -84,14 +112,14 @@ export function App() {
     game.current = { m, h }; setAsk(false); draw()
     void m.run().then(ok => {
       if (!ok) return
-      const place = m.ranking().indexOf(0)
-      setSave(s => ({ ...s, games: s.games + 1, wins: s.wins + (place === 0 ? 1 : 0), xp: s.xp + [40, 20, 10, 5][place] + m.state.players[0].correct * 2, seen: m.usedIds().slice(-90) }))
+      const r = live().rules, pct = { easy: r.betEasy, medium: r.betMedium, hard: r.betHard }[level]
+      finish(m, 0, m.usedIds().slice(-90), stake && m.ranking()[0] === 0 ? stake + Math.round(stake * pct / 100) : 0); setBet(0)
     })
   }
   const dice = () => seeded(crypto.getRandomValues(new Uint32Array(1))[0])
   const who = () => ({ name: save.name.trim().slice(0, 14) || ar.captains[save.captain], captain: save.captain })
-  const record = (m: Board, me: number, seen?: string[]) => { const place = m.ranking().indexOf(me); setSave(s => ({ ...s, games: s.games + 1, wins: s.wins + (place === 0 ? 1 : 0), xp: s.xp + [40, 20, 10, 5][place] + m.state.players[me].correct * 2, seen: seen ?? s.seen })) }
-  const leaveRoom = (err: Key | null = null) => { room.current?.stop(); room.current = null; setAsk(false); setBusy(false); setError(err); if (location.hash) history.replaceState(null, '', location.pathname + location.search); draw() }
+  const paid = useRef(-1), ended = useRef(-1)
+  const leaveRoom = (err: Key | null = null) => { paid.current = ended.current = -1; room.current?.stop(); room.current = null; setAsk(false); setBusy(false); setError(err); if (location.hash) history.replaceState(null, '', location.pathname + location.search); draw() }
   const openRoom = async () => {
     wake(); setBusy(true); setError(null)
     try {
@@ -110,19 +138,18 @@ export function App() {
       const { dialer } = await import('../net/fire'), d = dialer(code)
       let key = ''; try { key = sessionStorage.getItem('cok-seat') ?? '' } catch { /* private mode */ }
       if (key.length < 16) { key = crypto.randomUUID(); try { sessionStorage.setItem('cok-seat', key) } catch { /* private mode */ } }
-      let done = -1
       const guest: GuestRoom = new GuestRoom(who(), key, d.dial, clock, () => {
         if (room.current?.guest !== guest) return
         const st = guest.status
+        if (st === 'closed' && paid.current === guest.round && ended.current !== guest.round && guest.pot) void import('../net/account').then(a => a.result({ oil: guest.pot!.stake })).then(p => { if (p) took(p) }, () => {})
         if (st === 'full' || st === 'started' || st === 'old' || st === 'closed' || st === 'notfound' || st === 'blocked') { setGate(code); return leaveRoom(({ full: 'errFull', started: 'errStarted', old: 'errOld', closed: 'errClosed', notfound: 'errFind', blocked: 'errLine' } as const)[st]) }
-        if (guest.board?.state.phase.k === 'end' && done !== guest.round) { done = guest.round; record(guest.board, guest.me) }
         draw()
       })
       room.current = { code, guest, stop: () => { guest.close(); d.stop() } }; draw()
     } catch { setError('netFail') }
     setBusy(false)
   }
-  const startRoom = () => { const h = room.current?.host; if (!h) return; play('bell'); void h.start(ar.captains, save.seen).then(ok => { if (ok && h.board) record(h.board, 0, h.board.usedIds().slice(-90)) }) }
+  const startRoom = () => { const h = room.current?.host; if (!h) return; play('bell'); void h.start(ar.captains, save.seen) }
   const quit = () => { if (room.current) { leaveRoom(); setGate(null) } game.current?.m.stop(); game.current = null; setAsk(false); draw() }
 
   // A link opened while the game is already running, and keeping the screen on during a room.
@@ -138,7 +165,7 @@ export function App() {
   }, [inRoom])
 
   const step = useRef<() => boolean>(() => false)
-  step.current = () => { if (ask) setAsk(false); else if (help) setHelp(false); else if (panel) setPanel(false); else if (game.current || room.current) setAsk(true); else if (gate !== null) setGate(null); else return false; return true }
+  step.current = () => { if (ask) setAsk(false); else if (help) setHelp(false); else if (panel) setPanel(false); else if (page) setPage(null); else if (game.current || room.current) setAsk(true); else if (gate !== null) setGate(null); else return false; return true }
   useEffect(() => onBack(() => step.current()), [])
   const heads = room.current?.host?.seats.length ?? 0
   useEffect(() => { if (heads > 1) { play('join'); buzz(40) } }, [heads])
@@ -149,21 +176,37 @@ export function App() {
     f(); const i = setInterval(f, 60000); document.addEventListener('visibilitychange', f); return () => { clearInterval(i); document.removeEventListener('visibilitychange', f) }
   }, [idle])
   const r = room.current, net = r?.host ?? r?.guest
+  // Stakes of a room: everyone who said yes pays when the match starts, and the best of them takes it all.
+  const round = net?.board ? net.round : -1, over = net?.board?.state.phase.k === 'end'
+  useEffect(() => {
+    const pot: Pot | null = net?.pot ?? null; setGain(null)
+    if (round < 0 || !pot || !me || !pot.seats.includes(net!.me)) return
+    void import('../net/account').then(a => a.pay(pot.stake)).then(p => { paid.current = round; took(p) }, () => setGain(t('payFail')))
+  }, [round])
+  useEffect(() => {
+    if (!over || ended.current === round || !net?.board) return
+    ended.current = round; const pot = net.pot, best = pot && net.board.ranking().find(x => pot.seats.includes(x))
+    finish(net.board, net.me, r?.host ? r.host.board?.usedIds().slice(-90) : undefined, pot && best === net.me && paid.current === round ? pot.stake * pot.seats.length : 0)
+  }, [over, round])
+  const table = net && me && live().features.bets ? { stake: net.stake, oil: me.oil, on: r?.host ? r.host.bet : !!r?.guest?.seats[r.guest.me]?.bet, join: (v: boolean) => net.join(v), set: r?.host ? (n: number) => r.host!.setStake(n) : undefined } : undefined
   const g: { m: Board; req: Req | null; me: number; skip: () => void; waiting: boolean; talk?: Talk } | null = net
     ? net.board && { m: net.board, req: net.req, me: net.me, skip: () => net.skip(), waiting: net.waiting, talk: { lines: net.lines, send: x => net.send(x) } }
     : game.current && { m: game.current.m, req: game.current.h.req, me: 0, skip: () => game.current?.m.skip(), waiting: false }
-  return <div className={`app${lay.land ? " land" : ""}${lay.turned ? " turned" : ""}`} style={{ '--w': `${lay.w}px`, '--h': `${lay.h}px` } as React.CSSProperties}>
+  const must = set.features.accounts && set.features.mustSign && !OWNER_PREVIEW, signing = !OWNER_PREVIEW && set.features.accounts && !save.signed && (page === 'sign' || must || !save.guest)
+  return <div className={`app${lay.land ? " land" : ""}${lay.turned ? " turned" : ""}`} style={{ '--w': `${lay.w}px`, '--h': `${lay.h}px`, '--ink': set.colors[0], '--sea': set.colors[1], '--gold': set.colors[2], '--coral': set.colors[3], '--mint': set.colors[4] } as React.CSSProperties}>
     {OWNER_PREVIEW && panel && <Owner local={OWNER_PREVIEW} save={saveLive} back={() => setPanel(false)} />}
-    {!OWNER_PREVIEW && panel && <OwnerGate known={() => put({ owner: true })} back={() => { lastLive = ''; setPanel(false) }} />}
-    {!panel && !g && !r && gate === null && <Home save={save} put={put} start={() => (save.taught ? start() : setHelp(true))} help={() => setHelp(true)} friends={() => { wake(); play('tap'); setError(null); setGate('') }} lay={lay} owner={OWNER_PREVIEW || save.owner ? () => setPanel(true) : undefined} secret={() => setPanel(true)} />}
-    {!r && gate !== null && <Gate key={gate} code={gate} busy={busy} error={error} open={openRoom} join={joinRoom} back={() => { leaveRoom(); setGate(null) }} />}
-    {!g && r?.host && <HostLobby room={r.host} code={r.code} go={startRoom} back={() => { leaveRoom(); setGate('') }} />}
-    {!g && r?.guest && <GuestLobby room={r.guest} back={() => { leaveRoom(); setGate('') }} />}
-    {g && (g.m.state.phase.k === 'end' ? <End m={g.m} me={g.me} again={r?.guest ? null : r ? startRoom : start} menu={() => (r ? setAsk(true) : quit())} lay={lay} /> : <Table key={g.m.homes.join() + g.m.state.players[0].name} m={g.m} req={g.req} me={g.me} skip={g.skip} waiting={g.waiting} room={g.talk} lay={lay} leave={() => setAsk(true)} muted={save.muted} mute={() => put({ muted: !save.muted })} view={save.view} setView={view => put({ view })} quiet={save.quiet} setQuiet={quiet => put({ quiet })} />)}
+    {!OWNER_PREVIEW && panel && <OwnerGate known={() => put({ owner: true })} back={() => { lastLive = ''; setPanel(false); setTick(n => n + 1) }} />}
+    {!panel && !g && !r && signing && <SignIn first={first} done={p => { took(p); setPage(null) }} guest={must ? undefined : () => { put({ guest: true }); setPage(null) }} />}
+    {!panel && !g && !r && page === 'me' && me && <Me p={me} rank={rankOf(me.xp)} change={took} back={() => setPage(null)} out={signedOut} />}
+    {!panel && !g && !r && gate === null && !signing && page === null && <Home save={save} put={put} me={me} busy={busy} error={error} bet={bet} setBet={setBet} account={OWNER_PREVIEW || !set.features.accounts ? undefined : () => setPage(save.signed ? (me ? 'me' : null) : 'sign')} took={took} start={() => (save.taught ? void start() : setHelp(true))} help={() => setHelp(true)} friends={() => { wake(); play('tap'); setError(null); setGate('') }} lay={lay} owner={OWNER_PREVIEW || save.owner ? () => setPanel(true) : undefined} secret={() => setPanel(true)} />}
+    {!r && !signing && gate !== null && <Gate key={gate} code={gate} busy={busy} error={error} open={openRoom} join={joinRoom} back={() => { leaveRoom(); setGate(null) }} />}
+    {!g && r?.host && <HostLobby table={table} room={r.host} code={r.code} go={startRoom} back={() => { leaveRoom(); setGate('') }} />}
+    {!g && r?.guest && <GuestLobby table={table} room={r.guest} back={() => { leaveRoom(); setGate('') }} />}
+    {g && (g.m.state.phase.k === 'end' ? <End m={g.m} me={g.me} gain={gain} table={r ? table : undefined} again={r?.guest ? null : r ? startRoom : () => void start()} menu={() => (r ? setAsk(true) : quit())} lay={lay} /> : <Table key={g.m.homes.join() + g.m.state.players[0].name} m={g.m} req={g.req} me={g.me} skip={g.skip} waiting={g.waiting} room={g.talk} lay={lay} leave={() => setAsk(true)} muted={save.muted} mute={() => put({ muted: !save.muted })} view={save.view} setView={view => put({ view })} quiet={save.quiet} setQuiet={quiet => put({ quiet })} />)}
     {r?.guest?.status === 'lost' && <p className="lost" role="status">{t('lost')}</p>}
     {help && <Dialog title={t('how')} close={() => setHelp(false)}>
       <ol className="how">{(['h1', 'h2', 'h3', 'h4'] as const).map((k, i) => <li key={k}><Icon d={['M3 16q4-5 9 0t9 0M12 4v7M9 8l3 3 3-3', 'M12 3v13M12 4l7 10h-7M4 18h16l-3 3H7Z', 'M5 4v17M5 5h13l-3 4 3 4H5', 'M12 3l2.700 6 6.300.600-4.800 4.200 1.500 6.200L12 16.700 6.300 20l1.500-6.200L3 9.600 9.300 9Z'][i]} /><div><b>{t(k)}</b><p>{t(`${k}t`, k === 'h1' ? { a: rule.shareA, b: rule.shareB, c: rule.shareC } : { h: rule.home, n: rule.normal, p: rule.pearl, c: rule.chain })}</p></div></li>)}</ol>
-      <button className="big" onClick={() => { setHelp(false); if (!save.taught) { put({ taught: true }); start() } }}>{save.taught ? t('gotIt') : t('play')}</button>
+      <button className="big" onClick={() => { setHelp(false); if (!save.taught) { put({ taught: true }); void start() } }}>{save.taught ? t('gotIt') : t('play')}</button>
     </Dialog>}
     {ask && <Dialog title={t('leaveAsk')} close={() => setAsk(false)}><p>{t(r?.host ? 'leaveHost' : r ? 'leaveGuest' : 'leaveNote')}</p><div className="two"><button className="big" onClick={() => setAsk(false)}>{t('stay')}</button><button className="ghost" onClick={quit}>{t('leave')}</button></div></Dialog>}
   </div>
@@ -175,26 +218,38 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   return <dialog ref={ref} onClose={close} onClick={e => { if (e.target === ref.current) close() }}><div className="inner"><header><h2>{title}</h2><button className="icon" aria-label={t('close')} onClick={close}><Icon d={X} /></button></header>{children}</div></dialog>
 }
 
-function Home({ save, put, start, help, friends, lay, owner, secret }: { secret: () => void; save: Save; lay: Layout; friends: () => void; owner?: () => void; put: (p: Partial<Save>) => void; start: () => void; help: () => void }) {
+function Home({ me, busy, error, bet, setBet, account, took, save, put, start, help, friends, lay, owner, secret }: { me: Profile | null; busy: boolean; error: Key | null; bet: number; setBet: (n: number) => void; account?: () => void; took: (p: Profile) => void; secret: () => void; save: Save; lay: Layout; friends: () => void; owner?: () => void; put: (p: Partial<Save>) => void; start: () => void; help: () => void }) {
   const set = useLive(), taps = useRef<number[]>([])
   const tap = () => { const n = Date.now(); taps.current = [...taps.current.filter(x => n - x < 3000), n]; if (taps.current.length >= 5) { taps.current = []; secret() } }
   return <main className="home">
     <div className="poster"><Harbor c={save.captain} /><h1 onClick={tap}>{t('title')}</h1><p>{t('tagline')}</p></div>
     <div className="setup">
       {set.notice && <p className="notice">{set.notice}</p>}
+      {save.signed ? <button className="card" onClick={account}><Captain c={save.captain} /><span><b>{save.name}</b><small>{rankOf(save.xp)}</small></span><strong><Drop />{(save.oil ?? 0).toLocaleString('en')}</strong></button> : <>
       <fieldset className="crew"><legend>{t('captain')}</legend>{ar.captains.map((n, c) => <label key={c}><input type="radio" name="cap" id={`cap${c}`} checked={save.captain === c} onChange={() => { wake(); play('tap'); put({ captain: c }) }} /><span style={{ '--c': COLORS[c] } as React.CSSProperties}><Captain c={c} /><b><Badge c={c} />{n}</b></span></label>)}</fieldset>
       <label className="name">{t('name')}<input id="nick" value={save.name} maxLength={14} placeholder={t('yourName')} autoComplete="off" onChange={e => put({ name: e.target.value.replace(/[<>&"'`\\]/g, '') })} /></label>
+      </>}
+      {me && <Gift me={me} took={took} />}
       <div className="row">
         <fieldset className="seg"><legend>{t('rivals')}</legend>{[1, 2, 3].map(n => <label key={n}><input type="radio" name="riv" checked={save.rivals === n} onChange={() => put({ rivals: n })} /><span>{n}</span></label>)}</fieldset>
         <fieldset className="seg"><legend>{t('level')}</legend>{(['easy', 'medium', 'hard'] as Level[]).map(l => <label key={l}><input type="radio" name="lev" checked={save.level === l} onChange={() => put({ level: l })} /><span>{t(l)}</span></label>)}</fieldset>
       </div>
-      <div className="two"><button className="big" onClick={start}>{t('playAlone')}</button>{set.features.friends && <button className="big hot" onClick={friends}>{t('friends')}</button>}</div>
-      <div className="foot"><button className="link" onClick={help}>{t('how')}</button><button className="link" onClick={lay.flip}>{t(lay.land ? 'turnTall' : 'turnLand')}</button><button className="link" onClick={() => { wake(); put({ music: !save.music }) }}>{t(save.music ? 'musicOff' : 'musicOn')}</button>{owner && <button className="link" onClick={owner}>{t('owner')}</button>}<span>{t('rank')}: <b>{rankOf(save.xp)}</b></span><span>{t('wins')}: <b>{t('outOf', { n: save.wins, m: save.games })}</b></span></div>
+      {me && set.features.bets && <Stake name="solo" value={bet} oil={me.oil} set={setBet} />}{bet > 0 && <p className="tip">{t('betSolo', { n: bet, m: bet + Math.round(bet * ({ easy: set.rules.betEasy, medium: set.rules.betMedium, hard: set.rules.betHard }[save.level]) / 100) })}</p>}
+      {error === 'payFail' && <p className="oops" role="alert">{t('payFail')}</p>}
+      <div className="two"><button className="big" disabled={busy} onClick={start}>{t(busy ? 'connecting' : 'playAlone')}</button>{set.features.friends && <button className="big hot" onClick={friends}>{t('friends')}</button>}</div>
+      <div className="foot"><button className="link" onClick={help}>{t('how')}</button><button className="link" onClick={lay.flip}>{t(lay.land ? 'turnTall' : 'turnLand')}</button><button className="link" onClick={() => { wake(); put({ music: !save.music }) }}>{t(save.music ? 'musicOff' : 'musicOn')}</button>{account && !save.signed && <button className="link" onClick={account}>{t('signIn')}</button>}{owner && <button className="link" onClick={owner}>{t('owner')}</button>}<span>{t('rank')}: <b>{rankOf(save.xp)}</b></span><span>{t('wins')}: <b>{t('outOf', { n: save.wins, m: save.games })}</b></span></div>
       <small className="draft">{t('draft')}</small>
     </div>
   </main>
 }
 
+/** The daily gift, once every 20 hours. The server checks the time. */
+function Gift({ me, took }: { me: Profile; took: (p: Profile) => void }) {
+  const [state, setState] = useState<'ask' | 'busy' | 'later'>('ask'), n = live().rules.daily
+  if (!n || (me.gift && Date.now() - me.gift < 72000000)) return null
+  const go = async () => { wake(); setState('busy'); try { took(await (await import('../net/account')).gift()); play('taken') } catch { setState('later') } }
+  return <button className="gift" disabled={state !== 'ask'} onClick={go}><Drop />{t(state === 'later' ? 'giftLater' : 'gift', { n })}</button>
+}
 function Table({ lay, m, req, me, skip, waiting, room, leave, muted, mute, view, setView, quiet, setQuiet }: { lay: Layout; m: Board; req: Req | null; me: number; skip: () => void; waiting: boolean; room?: Talk; leave: () => void; muted: boolean; mute: () => void; view: View; setView: (v: View) => void; quiet: boolean; setQuiet: (v: boolean) => void }) {
   const chat = useChat(m, room), [talk, setTalk] = useState(false), [read, setRead] = useState(0), [bubble, setBubble] = useState<{ from: number; text: string } | null>(null)
   const newest = chat.lines[chat.lines.length - 1], set = useLive()
@@ -245,7 +300,7 @@ function Table({ lay, m, req, me, skip, waiting, room, leave, muted, mute, view,
   </main>
 }
 
-function End({ m, me: my, again, menu }: { m: Board; me: number; lay: Layout; again: (() => void) | null; menu: () => void }) {
+function End({ gain, table, m, me: my, again, menu }: { gain: string | null; table?: TableBet; m: Board; me: number; lay: Layout; again: (() => void) | null; menu: () => void }) {
   const P = m.state.players, order = m.ranking(), win = P[order[0]], me = P[my], best = m.best(my)
   const mo = m.state.moments.filter(x => x.island !== null).sort((a, b) => b.swing - a.swing)[0]
   useEffect(() => { if (win.id === my) play('win'); else play('lose') }, [])
@@ -255,6 +310,7 @@ function End({ m, me: my, again, menu }: { m: Board; me: number; lay: Layout; ag
     <div className="endmap"><World m={m} options={[]} chosen={null} onPick={() => {}} view="flat" fixed /></div>
     <dl><div><dt>{t('accuracy')}</dt><dd>{t('outOf', { n: me.correct, m: me.asked })}</dd></div><div><dt>{t('bestCat')}</dt><dd>{best ? t(best) : t('noBest')}</dd></div>
       {mo && <div className="wide"><dt>{t('turning')}</dt><dd>{t(mo.key as Key, { p: P[mo.player].name, o: mo.other === null ? '' : P[mo.other].name, i: ar.islands[mo.island!], n: '', h: CONFIG.points.held, x: CONFIG.points.homeHit })}</dd></div>}</dl>
+    {gain && <p className="gain" role="status"><Drop />{gain}</p>}{table && <BetBox {...table} />}
     <div className="two stick">{again ? <button className="big" onClick={again}>{t('again')}</button> : <p className="cta">{t('waitHost')}</p>}<button className="ghost" onClick={menu}>{t('menu')}</button></div>
   </main>
 }
