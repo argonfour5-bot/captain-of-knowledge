@@ -29,7 +29,7 @@ export function bot(level: Level, rng: Rng, clock: Clock): Agent {
       await wait(1000, 1900)
       const me = st.players[st.turn!]
       if (rng() > s.dare) return null
-      const worth = (id: number) => (ISLANDS[id].kind === 'pearl' ? 2 : 0) + st.players[st.islands[id].owner!].correct * 0.2 * (level === 'hard' ? 1 : 0) + rng() * 2
+      const worth = (id: number) => { const o = st.players[st.islands[id].owner!], home = o.home === id; return (home ? 1 + (3 - o.walls) * 1.2 : ISLANDS[id].kind === 'pearl' ? 2 : 0) + o.correct * 0.2 * (level === 'hard' ? 1 : 0) + rng() * 2 }
       return { island: [...options].sort((a, b) => worth(b) - worth(a))[0], stake: Math.min(me.oil, 1 + Math.floor(rng() * 3)) }
     },
     async guess(_st, a, b) { await wait(1200, 2600); return rng() < 0.5 ? a : b },

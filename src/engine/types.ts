@@ -1,5 +1,5 @@
-export type Category = 'geo' | 'hist' | 'sci' | 'sport' | 'lang' | 'food' | 'tech' | 'art'
-export const CATEGORIES: Category[] = ['geo', 'hist', 'sci', 'sport', 'lang', 'food', 'tech', 'art']
+export type Category = 'geo' | 'hist' | 'sci' | 'sport' | 'lang' | 'food' | 'tech' | 'art' | 'tv' | 'song' | 'game' | 'car' | 'animal' | 'lead' | 'gen'
+export const CATEGORIES: Category[] = ['geo', 'hist', 'sci', 'sport', 'lang', 'food', 'tech', 'art', 'tv', 'song', 'game', 'car', 'animal', 'lead', 'gen']
 export type Kind = 'normal' | 'pearl' | 'reef' | 'home'
 export type Helper = 'spyglass' | 'hourglass'
 export type Level = 'easy' | 'medium' | 'hard'
@@ -19,7 +19,8 @@ export interface Player {
   /** The level of a real player's account. The computer has none. */
   level?: number
   oil: number; bonus: number; correct: number; asked: number; ms: number
-  dimmed: boolean; helpers: Helper[]; at: number; home: number
+  /** Standing parts of the home lighthouse, and whether it has fallen: then the player only watches. */
+  walls: number; out: boolean; helpers: Helper[]; at: number; home: number
   byCat: Partial<Record<Category, [right: number, total: number]>>
 }
 export interface IslandState { owner: number | null; fog: boolean }
@@ -30,7 +31,7 @@ export type Phase =
   | { k: 'banner'; night: number; step: 'deal' | 'challenge' }
   | { k: 'claim'; player: number; options: number[]; left: number }
   | { k: 'target'; player: number; options: number[] }
-  | { k: 'mcq'; q: AskedChoice; players: number[]; island: number; stake: number; start: number; limit: number; done: number[]; hidden: Record<number, number[]>; replies?: Record<number, Reply>; guesses: Record<number, number> }
+  | { k: 'mcq'; q: AskedChoice; players: number[]; island: number; stake: number; walls?: number; start: number; limit: number; done: number[]; hidden: Record<number, number[]>; replies?: Record<number, Reply>; guesses: Record<number, number> }
   | { k: 'est'; mode: 'tide' | 'tiebreak'; q: AskedEstimate; players: number[]; island: number | null; start: number; limit: number; done: number[]; replies?: Record<number, Reply>; order?: number[] }
   | { k: 'news'; key: string; player: number; other: number | null; island: number | null; amount: number }
   | { k: 'end' }

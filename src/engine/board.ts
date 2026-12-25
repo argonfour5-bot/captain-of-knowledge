@@ -1,11 +1,14 @@
 import { CONFIG } from './config'
-import { NEXT, lightsOf } from './map'
-import type { Category, MatchState } from './types'
+import { ISLANDS, NEXT } from './map'
+import type { Category, Kind, MatchState } from './types'
 
 /** Everything a screen can read from a match. A guest phone has only this part. */
 export class Board {
   constructor(public state: MatchState, public homes: number[]) {}
   owned(p: number) { return this.state.islands.flatMap((s, id) => (s.owner === p ? [id] : [])) }
+  /** A home is a home only while its own captain holds it. */
+  kind(id: number): Kind { const o = this.state.islands[id].owner; return o !== null && this.homes[o] === id ? 'home' : ISLANDS[id].kind }
+  lights(id: number) { return CONFIG.points[this.kind(id)] }
   chain(p: number): number[] {
     const mine = new Set(this.owned(p)); let best: number[] = []
     while (mine.size) {
@@ -17,7 +20,7 @@ export class Board {
   }
   parts(p: number) {
     const pl = this.state.players[p]
-    return { lands: this.owned(p).reduce((n, id) => n + lightsOf(id, this.homes), 0), chain: this.chain(p).length * CONFIG.points.chain, oil: pl.oil * CONFIG.points.oil, bonus: pl.bonus }
+    return { lands: this.owned(p).reduce((n, id) => n + this.lights(id), 0), chain: this.chain(p).length * CONFIG.points.chain, oil: pl.oil * CONFIG.points.oil, bonus: pl.bonus }
   }
   score(p: number) { const s = this.parts(p); return s.lands + s.chain + s.oil + s.bonus }
   ranking() {

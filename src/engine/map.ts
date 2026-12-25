@@ -1,5 +1,4 @@
 import type { Kind } from './types'
-import { CONFIG } from './config'
 
 /** One region of the world: where its lighthouse stands and where ships drop anchor. */
 export interface Island { id: number; at: [number, number]; port: [number, number]; kind: Kind }
@@ -18,5 +17,3 @@ export const ROUTES = ('0-1 0-8 0-15 1-2 1-3 1-9 1-28 2-3 3-4 4-5 4-6 5-6 5-7 5-
 export const NEXT: number[][] = ISLANDS.map(i => ROUTES.flatMap(([a, b]) => (a === i.id ? [b] : b === i.id ? [a] : [])))
 
 export const HOMES: Record<number, number[]> = { 2: [1, 26], 3: [5, 14, 30], 4: [1, 24, 14, 30] }
-export const kindOf = (id: number, homes: number[]): Kind => (homes.includes(id) ? 'home' : ISLANDS[id].kind)
-export const lightsOf = (id: number, homes: number[]) => CONFIG.points[kindOf(id, homes)]

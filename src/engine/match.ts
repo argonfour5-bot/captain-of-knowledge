@@ -1,6 +1,6 @@
 import { Board } from './board'
 import { CONFIG, type Config } from './config'
-import { HOMES, NEXT, kindOf } from './map'
+import { HOMES, NEXT } from './map'
 import { pick, shuffle, type Rng } from './rng'
 import { type Agent, type AskContext, type AskedChoice, type AskedEstimate, type Bank, type Category, type Choice, type Clock, type Estimate, type Helper, type Phase, type Player, type Reply } from './types'
 
@@ -22,7 +22,7 @@ export class Match extends Board {
     super({
       stage: 'deal', night: 0, turn: null, phase: { k: 'idle' }, moments: [], last: null,
       islands: NEXT.map((_, id) => ({ owner: homes.includes(id) ? homes.indexOf(id) : null, fog: false })),
-      players: seats.map((s, id): Player => ({ id, name: s.name, captain: s.captain, bot: s.bot, look: s.look, level: s.level, oil: cfg.startOil, bonus: 0, correct: 0, asked: 0, ms: 0, dimmed: false, helpers: [], at: homes[id], home: homes[id], byCat: {} })),
+      players: seats.map((s, id): Player => ({ id, name: s.name, captain: s.captain, bot: s.bot, look: s.look, level: s.level, oil: cfg.startOil, bonus: 0, correct: 0, asked: 0, ms: 0, walls: cfg.walls, out: false, helpers: [], at: homes[id], home: homes[id], byCat: {} })),
     }, homes)
     this.agents = seats.map(s => s.agent)
     seen.forEach(id => this.used.add(id))
@@ -46,16 +46,16 @@ export class Match extends Board {
         await this.banner('challenge')
         for (let i = 0; i < order.length; i++) {
           const p = order[(i + n) % order.length], pl = this.state.players[p]
-          if (pl.dimmed) { await this.news('dimmed', p, null, pl.home); pl.dimmed = false; continue }
+          if (pl.out) continue
           await this.challenge(p)
+          if (this.state.players.filter(x => !x.out).length < 2) return this.finish()
         }
       }
-      this.state.turn = null
-      this.set({ k: 'end' })
-      return true
+      return this.finish()
     } catch (e) { if (e instanceof Stopped) return false; throw e }
   }
 
+  private finish() { this.state.turn = null; this.set({ k: 'end' }); return true }
   private set(phase: Phase) { if (this.stopped) throw new Stopped(); this.state.phase = phase; this.changed() }
   private async pause(ms: number) {
     await Promise.race([this.clock.sleep(ms), new Promise<void>(r => { this.wake = r })])
@@ -128,12 +128,12 @@ export class Match extends Board {
     return order
   }
 
-  private async askChoice(players: number[], island: number, minDiff: number, stake: number) {
+  private async askChoice(players: number[], island: number, minDiff: number, stake: number, walls?: number) {
     const ok = (q: Choice) => q.diff >= minDiff
     let full!: Choice, order: string[] = []
     const make = (): AskedChoice => { full = this.take(this.bank.mcq, ok); order = shuffle(this.rng, [full.right, ...full.wrong]); return { type: 'mcq', id: full.id, cat: full.cat, diff: full.diff, text: full.text, options: order } }
     const extra: Record<number, number> = {}
-    const ph: Extract<Phase, { k: 'mcq' }> = { k: 'mcq', q: make(), players, island, stake, start: this.clock.now(), limit: this.cfg.answerMs, done: [], hidden: {}, guesses: {} }
+    const ph: Extract<Phase, { k: 'mcq' }> = { k: 'mcq', q: make(), players, island, stake, walls, start: this.clock.now(), limit: this.cfg.answerMs, done: [], hidden: {}, guesses: {} }
     this.set(ph)
     const watchers = this.state.players.filter(p => !players.includes(p.id))
     watchers.forEach(w => { this.agents[w.id].guess(this.state, players[0], players[1]).then(g => { if (g !== null && !ph.replies && ph.done.length < players.length) { ph.guesses[w.id] = g; this.changed() } }) })
@@ -191,22 +191,46 @@ export class Match extends Board {
     const stake = Math.max(1, Math.min(this.cfg.maxStake, pl.oil, Math.floor(got.stake) || 1))
     pl.at = island; this.state.last = island; this.oil(p, -stake); this.changed()
     await this.pause(this.cfg.pause.sail)
-    const kind = kindOf(island, this.homes)
-    const res = await this.askChoice([p, d], island, kind === 'reef' ? this.cfg.reefMinDiff : 1, stake)
-    let winner: number | null = res.ok(p) ? p : res.ok(d) ? d : null
-    if (res.ok(p) && res.ok(d)) winner = (await this.askEstimate('tiebreak', [p, d], island))[0]
-    for (const [w, g] of Object.entries(res.guesses)) if (g === winner) this.oil(+w, this.cfg.oilForGuess)
-    if (winner !== null && this.state.night === this.cfg.nights - 1) this.state.players[winner].bonus += this.cfg.points.lastNight
+    const kind = this.kind(island)
+    if (kind === 'home') return this.siege(p, d, island, stake)
+    const winner = await this.duel(p, d, island, kind === 'reef' ? this.cfg.reefMinDiff : 1, stake)
     if (winner === p) {
       this.oil(p, stake * 2)
-      if (kind === 'home') { pl.bonus += this.cfg.points.homeHit; this.state.players[d].dimmed = true; this.state.players[d].oil = Math.max(0, this.state.players[d].oil - stake); return this.news('homeHit', p, d, island, stake) }
       if (s.fog) this.oil(p, this.cfg.fogOil)
       s.owner = p; s.fog = false; return this.news('taken', p, d, island, stake)
     }
     if (winner === d) { this.oil(d, stake); this.state.players[d].bonus += this.cfg.points.held; pl.at = pl.home; return this.news('held', d, p, island, stake) }
     this.oil(p, stake); pl.at = pl.home
-    if (kind === 'home') return this.news('homeDraw', p, d, island)
     s.fog = true
     return this.news('drawn', p, d, island)
+  }
+  /** One question between two captains. The others guess who wins. */
+  private async duel(p: number, d: number, island: number, minDiff: number, stake: number, walls?: number): Promise<number | null> {
+    const res = await this.askChoice([p, d], island, minDiff, stake, walls)
+    let winner: number | null = res.ok(p) ? p : res.ok(d) ? d : null
+    if (res.ok(p) && res.ok(d)) winner = (await this.askEstimate('tiebreak', [p, d], island))[0]
+    for (const [w, g] of Object.entries(res.guesses)) if (g === winner) this.oil(+w, this.cfg.oilForGuess)
+    if (winner !== null && this.state.night === this.cfg.nights - 1) this.state.players[winner].bonus += this.cfg.points.lastNight
+    return winner
+  }
+  /** Attack on a home: every question won breaks one part and brings the next question. Broken parts stay broken.
+      When the last part falls, the attacker takes everything the other captain owned. */
+  private async siege(p: number, d: number, island: number, stake: number) {
+    const pl = this.state.players[p], foe = this.state.players[d]
+    for (let hits = 0; ; hits++) {
+      const winner = await this.duel(p, d, island, 1, stake, foe.walls)
+      if (winner !== p) {
+        pl.at = pl.home
+        if (winner === d) { foe.bonus += this.cfg.points.held; if (!hits) this.oil(d, stake); return this.news(hits ? 'siegeHeld' : 'held', d, p, island, hits ? foe.walls : stake) }
+        if (!hits) this.oil(p, stake)
+        return this.news('homeDraw', p, d, island, foe.walls)
+      }
+      if (!hits) this.oil(p, stake * 2)
+      foe.walls--; pl.bonus += this.cfg.points.homeHit
+      if (foe.walls > 0) { await this.news('homeHit', p, d, island, foe.walls); continue }
+      foe.out = true
+      for (const x of this.state.islands) if (x.owner === d) { x.owner = p; x.fog = false }
+      return this.news('conquered', p, d, island)
+    }
   }
 }
