@@ -14,6 +14,8 @@ export interface AskedEstimate { type: 'est'; id: string; cat: Category; diff: n
 
 export interface Player {
   id: number; name: string; captain: number; bot: boolean
+  /** What the captain wears. Only the screens read it. */
+  look?: string
   oil: number; bonus: number; correct: number; asked: number; ms: number
   dimmed: boolean; helpers: Helper[]; at: number; home: number
   byCat: Partial<Record<Category, [right: number, total: number]>>
