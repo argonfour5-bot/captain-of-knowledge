@@ -6,12 +6,13 @@ import { get, getDatabase, goOffline, goOnline, onChildAdded, onChildChanged, on
 import type { Link } from './link'
 import { FIREBASE } from './project'
 
-const app = initializeApp(FIREBASE), db = getDatabase(app)
-// Google's window must be ready before the owner taps, or Safari blocks it. Players never need it, so only the owner page loads it.
+const app = initializeApp(FIREBASE)
+export const db = getDatabase(app)
+// Google's window must be ready before the owner taps, or Safari blocks it. Only the sign in page and the owner page load it.
 let made: Auth | null = null
-const account = (owner = false) => (made ??= initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence], popupRedirectResolver: owner ? browserPopupRedirectResolver : undefined }))
+export const account = (owner = false) => (made ??= initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence], popupRedirectResolver: owner ? browserPopupRedirectResolver : undefined }))
 goOffline(db)
-const soon = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), ms))])
+export const soon = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), ms))])
 async function player(): Promise<string> { const auth = account(); await auth.authStateReady(); return (auth.currentUser ?? (await signInAnonymously(auth)).user).uid }
 
 /** Opens the line to the server only while somebody needs it, and wakes it when the phone comes back to the game. */
@@ -26,6 +27,8 @@ let hidden = 0
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hidden = Date.now(); else if (Date.now() - hidden > 25000) awake() })
 const hold = () => { if (!users++) quick(); let on = true; return () => { if (on) { on = false; if (!--users) setTimeout(() => { if (!users) goOffline(db) }, 800) } } }
 
+/** Runs one task on the open line. */
+export async function line<T>(f: () => Promise<T>): Promise<T> { const release = hold(); try { await online(); return await soon(f(), 15000) } finally { release() } }
 const parse = (v: unknown): unknown => { try { return typeof v === 'string' ? JSON.parse(v) : null } catch { return null } }
 
 function hostLink(c: DatabaseReference): Link & { gone: () => void } {

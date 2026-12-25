@@ -1,0 +1,70 @@
+// The player's account: name, captain, rank and oil, kept on the server so they follow him to every phone.
+import { GoogleAuthProvider, browserPopupRedirectResolver, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth'
+import { get, limitToLast, orderByChild, query, ref, serverTimestamp, update } from 'firebase/database'
+import { live } from '../live'
+import { clean } from '../ui/text'
+import { account, db, line, soon } from './fire'
+
+export interface Profile { name: string; captain: number; oil: number; xp: number; games: number; wins: number; at: number; gift?: number }
+export interface Change { oil?: number; xp?: number; games?: number; wins?: number }
+export const MAX_GAIN = 400
+const DAY = 72000000 // 20 hours, so the gift can be taken at about the same time every day
+const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0)
+const here = () => { const u = account().currentUser; if (!u || u.isAnonymous) throw new Error('signed out'); return u }
+const mine = () => ref(db, `users/${here().uid}`)
+const read = (v: Partial<Profile>): Profile => ({ name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift })
+
+/** Reads the account, and makes it on the first visit. */
+async function open(first: Change & { name: string; captain: number }): Promise<Profile> {
+  const u = here()
+  return line(async () => {
+    const s = await get(mine()); if (s.exists()) return read(s.val())
+    const games = Math.min(300, whole(first.games)), name = clean(first.name || u.displayName || '').slice(0, 14).trim() || `قبطان ${100 + Math.floor(Math.random() * 900)}`
+    const p = { name, captain: first.captain, oil: live().rules.welcome, xp: Math.min(3000, whole(first.xp)), games, wins: Math.min(games, whole(first.wins)) }
+    await update(mine(), { ...p, at: serverTimestamp() }); return { ...p, at: Date.now() }
+  })
+}
+type First = Parameters<typeof open>[0]
+/** The account on this phone, or null when nobody is signed in. `ready` also prepares Google's window. */
+export async function current(first: First, ready = false): Promise<Profile | null> { const a = account(ready); await soon(a.authStateReady(), 60000); return a.currentUser && !a.currentUser.isAnonymous ? open(first) : null }
+export async function google(first: First) { await signInWithPopup(account(true), new GoogleAuthProvider(), browserPopupRedirectResolver); return open(first) }
+export async function email(first: First, mail: string, pass: string, make: boolean) { await (make ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(account(true), mail, pass); return open(first) }
+export const reset = (mail: string) => sendPasswordResetEmail(account(true), mail)
+export const leave = () => signOut(account())
+export const who = () => { const u = account().currentUser; return u ? { mail: u.email ?? '', password: u.providerData.some(p => p.providerId === 'password') } : null }
+
+export const rename = (name: string, captain: number) => line(async () => { await update(mine(), { name: clean(name).slice(0, 14).trim(), captain, at: serverTimestamp() }); return read((await get(mine())).val()) })
+/** Puts oil on the table. It must be saved before the match starts. */
+export const pay = (n: number) => line(async () => { const p = read((await get(mine())).val()); if (p.oil < n) throw new Error('poor'); await update(mine(), { oil: p.oil - n, at: serverTimestamp() }); return { ...p, oil: p.oil - n } })
+export const giftReady = (p: Profile) => live().rules.daily > 0 && (!p.gift || Date.now() - p.gift > DAY)
+export const gift = () => line(async () => { const p = read((await get(mine())).val()), oil = p.oil + live().rules.daily; await update(mine(), { oil, gift: serverTimestamp(), at: serverTimestamp() }); return { ...p, oil, gift: Date.now() } })
+
+// Results wait here until the server has taken them, so a lost line never loses a match.
+const box = () => `cok-results:${here().uid}`
+const waiting = (): (Change & { tries?: number })[] => { try { const v = JSON.parse(localStorage.getItem(box()) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
+const store = (v: Change[]) => { try { localStorage.setItem(box(), JSON.stringify(v.slice(-10))) } catch { /* private mode */ } }
+export function result(c: Change) { store([...waiting(), { oil: Math.min(MAX_GAIN, whole(c.oil)), xp: Math.min(200, whole(c.xp)), games: c.games ? 1 : 0, wins: c.wins ? 1 : 0 }]); return deliver() }
+let busy: Promise<Profile | null> | null = null
+export const deliver = () => (busy ??= send().finally(() => { busy = null }))
+async function send(): Promise<Profile | null> {
+  let last: Profile | null = null
+  for (let c = waiting()[0]; c; c = waiting()[0]) {
+    try {
+      last = await line(async () => {
+        const p = read((await get(mine())).val()), n = { oil: p.oil + (c.oil ?? 0), xp: p.xp + (c.xp ?? 0), games: p.games + (c.games ?? 0), wins: p.wins + (c.wins ?? 0) }
+        await update(mine(), { ...n, at: serverTimestamp() }); return { ...p, ...n }
+      })
+      store(waiting().slice(1))
+    } catch (e) {
+      // The server takes one result a minute at most. A result that is refused again and again is dropped.
+      const tries = (c.tries ?? 0) + (String((e as { code?: string }).code).includes('PERMISSION') ? 1 : 0), rest = waiting().slice(1)
+      store(tries >= 8 ? rest : [{ ...c, tries } as Change, ...rest]); break
+    }
+  }
+  return last
+}
+
+// ---- For the owner's panel ----
+export interface Row extends Profile { id: string }
+export const players = () => line(async () => { const s = await get(query(ref(db, 'users'), orderByChild('at'), limitToLast(200))), out: Row[] = []; s.forEach(c => { out.push({ id: c.key!, ...read(c.val()) }) }); return out.reverse() })
+export const setOil = (id: string, oil: number) => line(() => update(ref(db, `users/${id}`), { oil: Math.min(1000000, whole(oil)) }))
