@@ -3,6 +3,7 @@ import { GoogleAuthProvider, browserPopupRedirectResolver, createUserWithEmailAn
 import { get, limitToLast, orderByChild, query, ref, serverTimestamp, update } from 'firebase/database'
 import { live } from '../live'
 import { clean } from '../ui/text'
+import { levelGift } from '../levels'
 import { known, tidy } from '../shop'
 import { account, db, line, soon } from './fire'
 
@@ -60,7 +61,7 @@ async function send(): Promise<Profile | null> {
   for (let c = waiting()[0]; c; c = waiting()[0]) {
     try {
       last = await line(async () => {
-        const p = read((await get(mine())).val()), n = { oil: p.oil + (c.oil ?? 0), xp: p.xp + (c.xp ?? 0), games: p.games + (c.games ?? 0), wins: p.wins + (c.wins ?? 0) }
+        const p = read((await get(mine())).val()), xp = p.xp + (c.xp ?? 0), n = { oil: p.oil + Math.min(MAX_GAIN, (c.oil ?? 0) + levelGift(p.xp, xp)), xp, games: p.games + (c.games ?? 0), wins: p.wins + (c.wins ?? 0) }
         await update(mine(), { ...n, at: serverTimestamp() }); return { ...p, ...n }
       })
       store(waiting().slice(1))
