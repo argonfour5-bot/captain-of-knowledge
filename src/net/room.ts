@@ -3,21 +3,24 @@ import { bot } from '../engine/bots'
 import { CONFIG } from '../engine/config'
 import { Match } from '../engine/match'
 import type { Rng } from '../engine/rng'
+import { CATEGORIES } from '../engine/types'
 import type { Agent, AskContext, Bank, Clock, Helper, Level, MatchState } from '../engine/types'
 import { applyRules, live, mask, normalize, type Rule } from '../live'
 import { clean, type Line } from '../ui/text'
 import { Human, type Req } from '../ui/human'
 import type { Link } from './link'
 import { botLook, emoteOf, tidy } from '../shop'
+import { safePic } from '../ui/pic'
 
-export const VERSION = 4
-export interface Who { name: string; captain: number; look?: string; level?: number }
+export const VERSION = 5
+export interface Who { name: string; captain: number; look?: string; level?: number; pic?: string }
 export interface SeatInfo extends Who { on: boolean; bet?: boolean }
 /** Oil the players put on this match: the best of these seats takes all of it. */
 export interface Pot { stake: number; seats: number[] }
 interface Ask { n: number; k: Req['k']; a?: number; b?: number; can?: Record<Helper, boolean> }
 type ToGuest =
-  | { t: 'lobby'; seats: SeatInfo[]; you: number; size: number; stake: number }
+  | { t: 'lobby'; seats: SeatInfo[]; you: number; size: number; stake: number; off: string[] }
+  | { t: 'pics'; pics: Record<number, string> }
   | { t: 'state'; match: number; s: MatchState; homes: number[]; you: number; age: number; pot: Pot | null; rules: Record<Rule, number>; ask: Ask | null; ready: boolean }
   | { t: 'chat'; lines: Line[] } | { t: 'no'; why: 'full' | 'started' | 'old' } | { t: 'bye' }
 const isObj = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null
@@ -57,6 +60,9 @@ export class HostRoom {
   stake = 0
   bet = false
   pot: Pot | null = null
+  /** Topics the host switched off for this room. */
+  off: string[] = []
+  setOff(off: string[]) { this.off = off; this.lobby() }
   private friends: Friend[] = []
   private ready = new Set<number>()
   private phase: unknown = null
@@ -67,8 +73,11 @@ export class HostRoom {
   private queued = false
   constructor(private who: Who, private bank: () => Bank, private rng: Rng, private clock: Clock, private draw: () => void) { this.human = new Human(() => this.sync()) }
 
-  get seats(): SeatInfo[] { return [{ ...this.who, on: true, bet: this.bet }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, look: f.look, level: f.level, on: !!f.link, bet: f.bet }))] }
+  get seats(): SeatInfo[] { return [{ ...this.who, pic: undefined, on: true, bet: this.bet }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, look: f.look, level: f.level, on: !!f.link, bet: f.bet }))] }
   get round() { return this.no }
+  /** Photos by captain. They travel once, not with every move. */
+  get pics(): Record<number, string> { return Object.fromEntries([this.who, ...this.friends].flatMap(w => (w.pic ? [[w.captain, w.pic]] : []))) }
+  private album() { const pics = this.pics; this.friends.forEach(f => f.link?.send({ t: 'pics', pics } satisfies ToGuest)) }
   /** A new amount needs a new yes from everybody. */
   setStake(n: number) { this.stake = n; this.bet = false; this.friends.forEach(f => { f.bet = false }); this.lobby() }
   join(on: boolean) { if (!this.playing) { this.bet = on && this.stake > 0; this.lobby() } }
@@ -98,7 +107,7 @@ export class HostRoom {
     if (h.v !== VERSION) return refuse('old')
     if (typeof h.key !== 'string' || h.key.length < 16 || h.key.length > 64) return null
     const back = this.friends.find(f => f.key === h.key)
-    if (back) { const old = back.link; back.link = back.seat.link = link; if (old && old !== link) old.close(); this.lobby(); this.tell(back); link.send({ t: 'chat', lines: this.lines } satisfies ToGuest); return back }
+    if (back) { const old = back.link; back.link = back.seat.link = link; link.send({ t: 'pics', pics: this.pics } satisfies ToGuest); if (old && old !== link) old.close(); this.lobby(); this.tell(back); link.send({ t: 'chat', lines: this.lines } satisfies ToGuest); return back }
     if (this.playing) return refuse('started')
     if (this.friends.length >= 3) return refuse('full')
     const used = this.seats.map(s => s.captain), names = this.seats.map(s => s.name)
@@ -106,11 +115,11 @@ export class HostRoom {
     let name = clean(typeof h.name === 'string' ? h.name : '').slice(0, 14) || `#${this.friends.length + 2}`
     if (names.includes(name)) name = `${name.slice(0, 12)} ${this.friends.length + 2}`
     const seat = new Remote(bot('medium', this.rng, this.clock), () => this.sync()); seat.link = link
-    const f: Friend = { key: h.key, name, captain, look: tidy(h.look), level: int(h.level, 1, 100) ? h.level : undefined, link, seat, bet: false, said: 0, budget: 15, since: 0 }
-    this.friends.push(f); this.size = Math.max(this.size, this.friends.length + 1); this.lobby(); link.send({ t: 'chat', lines: this.lines } satisfies ToGuest)
+    const f: Friend = { key: h.key, name, captain, look: tidy(h.look), level: int(h.level, 1, 100) ? h.level : undefined, pic: safePic(h.pic), link, seat, bet: false, said: 0, budget: 15, since: 0 }
+    this.friends.push(f); this.album(); this.size = Math.max(this.size, this.friends.length + 1); this.lobby(); link.send({ t: 'chat', lines: this.lines } satisfies ToGuest)
     return f
   }
-  private lobby() { this.friends.forEach((f, i) => f.link?.send({ t: 'lobby', seats: this.seats, you: i + 1, size: this.size, stake: this.stake } satisfies ToGuest)); this.draw() }
+  private lobby() { this.friends.forEach((f, i) => f.link?.send({ t: 'lobby', seats: this.seats, you: i + 1, size: this.size, stake: this.stake, off: this.off } satisfies ToGuest)); this.draw() }
 
   start(names: string[], seen: string[] = []): Promise<boolean> {
     applyRules(); this.rules = live().rules; this.board?.stop(); this.friends = this.friends.filter(f => f.link); this.ready.clear(); this.no++
@@ -159,6 +168,8 @@ export class GuestRoom {
   me = 0
   stake = 0
   pot: Pot | null = null
+  off: string[] = []
+  pics: Record<number, string> = {}
   waiting = false
   /** True once the phone is inside the room's line, even if the host has not answered yet. */
   inside = false
@@ -187,7 +198,8 @@ export class GuestRoom {
   private data(raw: unknown) {
     if (!isObj(raw)) return
     const d = raw as unknown as ToGuest
-    if (d.t === 'lobby') { this.seats = d.seats; this.me = d.you; this.size = d.size; this.stake = int(d.stake, 0, 100) ? d.stake : 0; if (!this.board) this.status = 'lobby' }
+    if (d.t === 'lobby') { this.seats = d.seats; this.me = d.you; this.size = d.size; this.stake = int(d.stake, 0, 100) ? d.stake : 0; this.off = Array.isArray(d.off) ? d.off.filter(c => (CATEGORIES as string[]).includes(c)) : []; if (!this.board) this.status = 'lobby' }
+    else if (d.t === 'pics') this.pics = Object.fromEntries(isObj(d.pics) ? Object.entries(d.pics).flatMap(([c, v]) => { const p = safePic(v); return /^[0-3]$/.test(c) && p ? [[c, p]] : [] }) : [])
     else if (d.t === 'chat') this.lines = d.lines
     else if (d.t === 'no') { this.status = d.why; this.over = true }
     else if (d.t === 'bye') { this.status = 'closed'; this.over = true; this.link?.close() }

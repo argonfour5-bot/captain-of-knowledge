@@ -5,16 +5,17 @@ import { live } from '../live'
 import { clean } from '../ui/text'
 import { levelGift } from '../levels'
 import { known, tidy } from '../shop'
+import { safePic } from '../ui/pic'
 import { account, db, line, soon, withGoogle } from './fire'
 
-export interface Profile { name: string; captain: number; oil: number; xp: number; games: number; wins: number; at: number; gift?: number; look: string; own: string[] }
+export interface Profile { name: string; captain: number; oil: number; xp: number; games: number; wins: number; at: number; gift?: number; look: string; own: string[]; pic?: string }
 export interface Change { oil?: number; xp?: number; games?: number; wins?: number }
 export const MAX_GAIN = 400
 const DAY = 72000000 // 20 hours, so the gift can be taken at about the same time every day
 const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0)
 const here = () => { const u = account().currentUser; if (!u || u.isAnonymous) throw new Error('signed out'); return u }
 const mine = () => ref(db, `users/${here().uid}`)
-const read = (v: Partial<Profile>): Profile => ({ name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
+const read = (v: Partial<Profile>): Profile => ({ name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), pic: safePic(v.pic), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
 
 /** Reads the account, and makes it on the first visit. */
 async function open(first: Change & { name: string; captain: number }): Promise<Profile> {
@@ -47,6 +48,8 @@ export const buy = (id: string, cost: number, look?: string) => line(async () =>
   const oil = p.oil - cost, l = look === undefined ? p.look : tidy(look)
   await update(mine(), { oil, buy: id, [`own/${id}`]: true, look: l, at: serverTimestamp() }); return { ...p, oil, look: l, own: [...p.own, id] }
 })
+/** The photo is already small. `null` takes it away. */
+export const photo = (pic: string | null) => line(async () => { if (pic !== null && !safePic(pic)) throw new Error('photo'); await update(mine(), { pic, at: serverTimestamp() }); return read((await get(mine())).val()) })
 export const wear = (look: string) => line(async () => { const p = read((await get(mine())).val()), l = tidy(look); await update(mine(), { look: l, at: serverTimestamp() }); return { ...p, look: l } })
 
 // Results wait here until the server has taken them, so a lost line never loses a match.
@@ -78,3 +81,4 @@ async function send(): Promise<Profile | null> {
 export interface Row extends Profile { id: string }
 export const players = () => line(async () => { const s = await get(query(ref(db, 'users'), orderByChild('at'), limitToLast(200))), out: Row[] = []; s.forEach(c => { out.push({ id: c.key!, ...read(c.val()) }) }); return out.reverse() })
 export const setOil = (id: string, oil: number) => line(() => update(ref(db, `users/${id}`), { oil: Math.min(1000000, whole(oil)) }))
+export const dropPhoto = (id: string) => line(() => update(ref(db, `users/${id}`), { pic: null }))
