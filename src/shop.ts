@@ -17,7 +17,7 @@ const IDS: Record<Shelf, string> = {
   extra: 'a_shades a_rose b_monocle b_medal c_parrot c_cat',
   back: 'a_dawn a_palm b_stars b_waves c_aurora d_rays',
   flag: FLAGS.map(f => `a_f${f.toLowerCase()}`).join(' '),
-  emote: 'hi laugh cry think a_love a_wow a_sleep b_angry b_cool b_clap c_king c_fire',
+  emote: 'hi laugh cry think a_love a_wow a_sleep b_angry b_cool b_clap c_king c_fire c_67 d_call',
   sail: 'a_stripes a_sun b_moon b_fish c_star d_goldsail',
   arrow: 'a_feather b_bolt b_bone c_comet d_trident',
   title: 'a_t1 a_t2 a_t3 b_t4 b_t5 b_t6 c_t7 d_t8',
@@ -58,4 +58,4 @@ export function botLook(rnd: () => number): string {
 }
 /** An emote travels in the chat as "[[laugh]]". */
 export const emoteText = (id: string) => `[[${id}]]`
-export const emoteOf = (s: string) => { const id = /^\[\[([a-z_]{2,12})\]\]$/.exec(s)?.[1]; return id && BY.get(id)?.shelf === 'emote' ? id : undefined }
+export const emoteOf = (s: string) => { const id = /^\[\[([a-z0-9_]{2,12})\]\]$/.exec(s)?.[1]; return id && BY.get(id)?.shelf === 'emote' ? id : undefined }

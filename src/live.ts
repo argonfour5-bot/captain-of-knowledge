@@ -6,11 +6,11 @@ import { CATEGORIES, type Bank, type Category, type Choice, type Estimate } from
 import { KEYS, TEXT, ar, type Key } from './i18n/ar'
 import { BANK } from './questions/ar'
 
-const NAMES = ['tap', 'arrow', 'right', 'wrong', 'tick', 'timeup', 'night', 'bell', 'sail', 'claim', 'taken', 'lost', 'defend', 'helper', 'chat', 'join', 'win', 'lose'] as const
+const NAMES = ['tap', 'arrow', 'right', 'wrong', 'tick', 'timeup', 'night', 'bell', 'sail', 'claim', 'taken', 'lost', 'defend', 'helper', 'chat', 'join', 'win', 'lose', 'tock', 'drum', 'score', 'crumble', 'ring', 'voice'] as const
 export type SoundKey = (typeof NAMES)[number]
 /** Match numbers: [default, lowest, highest]. */
 export const RULES = {
-  nights: [4, 1, 8], shareA: [3, 1, 6], shareB: [2, 1, 6], shareC: [1, 1, 6], tideSec: [20, 8, 60], answerSec: [15, 6, 60], targetSec: [25, 10, 60],
+  nights: [4, 1, 8], walls: [3, 1, 3], shareA: [3, 1, 6], shareB: [2, 1, 6], shareC: [1, 1, 6], tideSec: [20, 8, 60], answerSec: [15, 6, 60], targetSec: [25, 10, 60],
   startOil: [3, 0, 10], maxOil: [8, 3, 20], home: [500, 0, 5000], normal: [100, 0, 2000], reef: [150, 0, 2000], pearl: [200, 0, 2000],
   chain: [20, 0, 500], oil: [10, 0, 200], held: [50, 0, 1000], homeHit: [100, 0, 1000], lastNight: [100, 0, 1000], spyglass: [2, 0, 8], hourglass: [1, 0, 8], extraSec: [6, 2, 20],
   maxStake: [3, 1, 5], oilRight: [1, 0, 3], oilGuess: [1, 0, 3], fogOil: [1, 0, 5], reefDiff: [3, 1, 4], revealSec: [6, 3, 15], easyPct: [62, 20, 100], mediumPct: [80, 20, 100], hardPct: [95, 20, 100],
@@ -20,14 +20,14 @@ export const RULES = {
 } as const
 /** How the panel groups the numbers. */
 export const GROUPS = {
-  war: ['nights', 'shareA', 'shareB', 'shareC', 'tideSec', 'answerSec', 'targetSec', 'revealSec', 'reefDiff'], points: ['home', 'normal', 'reef', 'pearl', 'chain', 'oil', 'held', 'homeHit', 'lastNight'],
+  war: ['nights', 'walls', 'shareA', 'shareB', 'shareC', 'tideSec', 'answerSec', 'targetSec', 'revealSec', 'reefDiff'], points: ['home', 'normal', 'reef', 'pearl', 'chain', 'oil', 'held', 'homeHit', 'lastNight'],
   matchOil: ['startOil', 'maxOil', 'maxStake', 'oilRight', 'oilGuess', 'fogOil', 'spyglass', 'hourglass', 'extraSec'], bots: ['easyPct', 'mediumPct', 'hardPct'],
   tank: ['welcome', 'daily', 'place1', 'place2', 'place3', 'place4', 'betA', 'betB', 'betC', 'betEasy', 'betMedium', 'betHard'], shop: ['priceA', 'priceB', 'priceC', 'priceD'], levels: ['lvFirst', 'lvMore', 'lvOil', 'lvBig'],
 } as const satisfies Record<string, readonly string[]>
 /** The colours the owner can change: five of the screens, then one for each captain. */
 export const COLOR_DEFAULTS = ['#071A21', '#0B2F3A', '#FFC45C', '#FF6B57', '#62DDB4', '#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF']
 export type Rule = keyof typeof RULES
-export const FEATURES = ['chat', 'freeText', 'friends', 'vibration', 'accounts', 'mustSign', 'bets', 'shop'] as const
+export const FEATURES = ['chat', 'freeText', 'friends', 'vibration', 'accounts', 'mustSign', 'bets', 'shop', 'photos'] as const
 const OFF = new Set<string>(['mustSign'])
 export const LISTS = ['phrases', 'botHello', 'botReply', 'botGood', 'botBad', 'blocked'] as const
 export type ListName = (typeof LISTS)[number]
@@ -86,6 +86,12 @@ export function normalize(raw: unknown): Live {
   }
 }
 
+/** The fewest topics a player can keep, so there are always enough different questions. */
+export const MIN_TOPICS = 3
+/** Topics the owner has on, and a player's list of topics he does not want, made safe. */
+export const topics = () => CATEGORIES.filter(c => now.cats[c])
+export const skipped = (v: unknown): Category[] => { const on = topics(), off = on.filter(c => Array.isArray(v) && v.includes(c)); return on.length - off.length < Math.min(MIN_TOPICS, on.length) ? [] : off }
+
 let now = normalize({})
 const subs = new Set<() => void>()
 export const live = () => now
@@ -100,16 +106,17 @@ export const useLive = () => useSyncExternalStore(watch, live)
 /** Puts the owner's numbers in the rules. Called when a match starts, never in the middle of one. */
 export function applyRules(r: Record<Rule, number> = now.rules) {
   Object.assign(CONFIG, {
-    nights: r.nights, shares: { 2: [r.shareA, r.shareB], 3: [r.shareA, r.shareB, r.shareC], 4: [r.shareA, r.shareB, r.shareC, r.shareC] },
+    nights: r.nights, walls: r.walls, shares: { 2: [r.shareA, r.shareB], 3: [r.shareA, r.shareB, r.shareC], 4: [r.shareA, r.shareB, r.shareC, r.shareC] },
     tideMs: r.tideSec * 1000, answerMs: r.answerSec * 1000, tiebreakMs: r.answerSec * 1000, targetMs: r.targetSec * 1000, startOil: r.startOil, maxOil: r.maxOil, hourglassMs: r.extraSec * 1000,
     points: { home: r.home, normal: r.normal, reef: r.reef, pearl: r.pearl, chain: r.chain, oil: r.oil, held: r.held, homeHit: r.homeHit, lastNight: r.lastNight }, helperCost: { spyglass: r.spyglass, hourglass: r.hourglass },
     maxStake: r.maxStake, oilPerCorrect: r.oilRight, oilForGuess: r.oilGuess, fogOil: r.fogOil, reefMinDiff: r.reefDiff, pause: { ...CONFIG.pause, reveal: r.revealSec * 1000 }, skill: { easy: r.easyPct / 100, medium: r.mediumPct / 100, hard: r.hardPct / 100 },
   })
 }
 /** The question bank after the owner's changes. If too much is hidden, the full bank is used, so a match can always be played. */
-export function bank(): Bank {
-  const off = new Set(now.hidden), all = [...BANK.mcq, ...BANK.est, ...now.extra].filter(q => !off.has(q.id) && now.cats[q.cat])
+export function bank(skip: readonly string[] = []): Bank {
+  const off = new Set(now.hidden), all = [...BANK.mcq, ...BANK.est, ...now.extra].filter(q => !off.has(q.id) && now.cats[q.cat] && !skip.includes(q.cat))
   const mcq = all.filter((q): q is Choice => q.type === 'mcq'), est = all.filter((q): q is Estimate => q.type === 'est')
+  if (skip.length && (mcq.length < 20 || est.length < 8)) return bank()
   return { mcq: mcq.length >= 20 && mcq.filter(q => q.diff >= CONFIG.reefMinDiff).length >= 5 ? mcq : BANK.mcq, est: est.length >= 10 ? est : BANK.est }
 }
 /** Replaces the owner's blocked words with dots. */
