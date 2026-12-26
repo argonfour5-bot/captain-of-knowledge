@@ -20,7 +20,7 @@ function Timer({ start, limit, over, race }: { start: number; limit: number; ove
 const Parts = ({ left }: { left: number }) => { const all = Math.max(CONFIG.walls, left); return <p className="parts" role="img" aria-label={t('wallsLeft', { n: left, m: all })}>{Array.from({ length: all }, (_, i) => <i key={i} className={i < left ? '' : 'gone'} />)}<span>{t('wallsLeft', { n: left, m: all })}</span></p> }
 const nf = (n: number, year: boolean) => (year ? `${n}` : n.toLocaleString('en-US'))
 
-export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Extract<Phase, { k: 'mcq' | 'est' }>; req: Req | null; me: number; waiting: boolean; onNext: () => void }) {
+export function Question({ m, ph, req, me, waiting, tip, onNext }: { m: Board; ph: Extract<Phase, { k: 'mcq' | 'est' }>; req: Req | null; me: number; waiting: boolean; tip?: React.ReactNode; onNext: () => void }) {
   const [val, setVal] = useState(''), [mine, setMine] = useState<number | null>(null)
   useEffect(() => { setVal(''); setMine(null) }, [ph.q.id])
   // Here the faster captain wins when two arrows land equally close, so the captain's voice hurries everyone.
@@ -43,6 +43,7 @@ export function Question({ m, ph, req, me, waiting, onNext }: { m: Board; ph: Ex
   const winner = ph.k === 'mcq' && over ? ph.players.filter(p => ph.replies![p].value === ph.q.right) : []
 
   return <section className="sheet" aria-live="polite">
+    {!over && tip}
     <header><span className="chip"><Icon d={CAT_ICON[q.cat]} />{t(q.cat)}</span><span className="who">{head}</span></header>
     <Timer start={ph.start} limit={ph.limit} over={over} race={ph.k === 'est'} />
     {ph.k === 'mcq' && ph.walls !== undefined && <Parts left={over && ph.replies![ph.players[0]].value === ph.q.right && ph.replies![ph.players[1]].value !== ph.q.right ? ph.walls - 1 : ph.walls} />}

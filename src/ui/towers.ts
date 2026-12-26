@@ -1,0 +1,31 @@
+import type { Part } from './shopart'
+// Home lighthouses. Each one is built of three pieces, foot, middle and top, because an attack breaks them one by one.
+// "C" and "D" are the captain's bright and dark colour. The ground is at y = 9 and the top at about y = -25.
+interface Tower { foot: Part[]; mid: Part[]; top: Part[] }
+const I = '#0B2F3A', W = '#FFF8E7', LIT = '#FFE45C', GO = '#FFC45C', GD = '#8A5A12'
+const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}Z`
+const lamp: Part[] = [[box(-6, -12, 12, 2.4), 'D', I, 1], [box(-3.6, -17, 7.2, 5), LIT, I, 1]]
+/** Every captain starts with a lighthouse of his own. */
+const OWN: Tower[] = [
+  { foot: [['M-7.5 9L-6 0H6L7.5 9Z', W, I, 1.2], ['M-2 9V5.500A2 2 0 012 5.500V9Z', 'D']], mid: [['M-6 0L-4.300 -10H4.300L6 0Z', 'C', I, 1.2], [box(-1, -6, 2, 3), LIT]], top: [...lamp, ['M-5.500 -17L0 -25L5.500 -17Z', 'C', I, 1.2]] },
+  { foot: [[box(-8, 0, 16, 9), W, I, 1.2], [box(-2, 4, 4, 5), 'D']], mid: [[box(-5.5, -10, 11, 10), 'C', I, 1.2], [box(-3.5, -6, 2, 3), LIT], [box(1.5, -6, 2, 3), LIT]], top: [...lamp, ['M-6 -17V-22H-3.500V-20H-1.200V-22H1.200V-20H3.500V-22H6V-17Z', 'C', I, 1.2]] },
+  { foot: [['M-9 9Q-8 1 0 1T9 9Z', W, I, 1.2], ['M-2 9V6A2 2 0 012 6V9Z', 'D']], mid: [['M-5 2V-10H5V2Q0 -1 -5 2Z', 'C', I, 1.2], ['M0 -7.500a2 2 0 100 4a2 2 0 000 -4Z', LIT]], top: [...lamp, ['M-6 -17A6 6 0 016 -17Z', 'C', I, 1.2], ['M0 -26a1.500 1.500 0 100 3a1.500 1.500 0 000 -3Z', GO, I, 0.8]] },
+  { foot: [['M-8.500 9L-4 0H4L8.500 9Z', W, I, 1.2], ['M-2 9L0 4L2 9Z', 'D']], mid: [['M-4 0L-6 -5L-4 -10H4L6 -5L4 0Z', 'C', I, 1.2], ['M0 -7.500L2 -5L0 -2.500L-2 -5Z', LIT]], top: [...lamp, ['M-6 -17L-2 -19L0 -26L2 -19L6 -17Z', 'C', I, 1.2]] },
+]
+const SOLD: Record<string, Tower> = {
+  a_wood: { foot: [['M-8 9L-6 0H6L8 9Z', '#A8703A', '#4A2C12', 1.2], ['M-7.500 6H7.500M-6.800 3H6.800', null, '#6E4420', 1], [box(-2, 4, 4, 5), '#4A2C12']], mid: [['M-6 0L-4.500 -10H4.500L6 0Z', '#C68A4C', '#4A2C12', 1.2], ['M-5.500 -3H5.500M-5 -6.500H5', null, '#6E4420', 1]], top: [[box(-7, -12, 14, 2.2), '#6E4420', '#4A2C12', 1], [box(-3.5, -17, 7, 5), LIT, '#4A2C12', 1], ['M-7 -17L0 -23L7 -17Z', 'C', '#4A2C12', 1.2]] },
+  a_candy: { foot: [['M-8 9V3Q-8 0 -5 0H5Q8 0 8 3V9Z', '#FF9EC4', '#7A2450', 1.2], ['M-2 9V6A2 2 0 012 6V9Z', '#7A2450']], mid: [[box(-4.5, -10, 9, 10), '#fff', '#7A2450', 1.2], ['M-4.500 -1L4.500 -5V-8L-4.500 -4ZM-4.500 -7L0 -9.500H-4.500Z', '#FF5C8A']], top: [[box(-6, -12, 12, 2.4), '#62DDB4', '#7A2450', 1], ['M0 -25a6.500 6.500 0 100 13a6.500 6.500 0 000 -13Z', '#FF5C8A', '#7A2450', 1.2], ['M0 -18.500a2 2 0 012 -2a4 4 0 01-2 6a5 5 0 01-4 -6', null, '#fff', 1.4]] },
+  b_castle: { foot: [['M-11 9V-1H-8.500V1H-6V-1H6V1H8.500V-1H11V9Z', '#9AA6B2', I, 1.2], ['M-2.500 9V5A2.500 2.500 0 012.500 5V9Z', '#4A2C12']], mid: [[box(-5.5, -11, 11, 12), '#B9C4CE', I, 1.2], ['M-1 -7H1V-3H-1Z', I], ['M-4.500 -2H-2M2 -5H4.500M-4.500 -8.500H-2', null, '#7C8894', 1]], top: [['M-7.500 -11V-17H-5V-15H-2.500V-17H2.500V-15H5V-17H7.500V-11Z', '#9AA6B2', I, 1.2], ['M0 -17V-26', null, I, 1.2], ['M0 -26L8 -23.500L0 -21Z', 'C', I, 1]] },
+  b_pharos: { foot: [['M-10 9L-8.500 0H8.500L10 9Z', '#E8D3A2', '#6E5423', 1.2], ['M-6 4H-4V7H-6ZM-1.500 3H1.500V9H-1.500ZM4 4H6V7H4Z', '#6E5423']], mid: [['M-6 0L-5 -10H5L6 0Z', '#F3E3BC', '#6E5423', 1.2], ['M-3 -7V-2M0 -7V-2M3 -7V-2', null, '#C7AC6C', 1.4]], top: [[box(-4, -15, 8, 5), '#E8D3A2', '#6E5423', 1.2], ['M-5 -15H5L3.500 -17H-3.500Z', 'C', '#6E5423', 1], ['M0 -26C5 -22 4 -17 0 -17S-5 -20 -1.500 -22Q-1 -24 0 -26Z', '#FF8A3C', '#7A2618', 1], ['M0 -22Q2.200 -19 0 -17.500Q-2.200 -19 0 -22Z', LIT]] },
+  c_ice: { foot: [['M-10 9L-7 1L-4 4L0 -1L4 4L7 1L10 9Z', '#CFF3FF', '#1C6C96', 1.2], ['M-7 1L-5 9M7 1L5 9', null, '#7FCBEA', 1]], mid: [['M-5 3L-3.500 -10H3.500L5 3L0 -1Z', '#A9E4FA', '#1C6C96', 1.2], ['M-1 -9L-2 -2M2 -6L2.500 0', null, '#fff', 1.2]], top: [['M-7 -10L-5 -15L-3 -12L0 -27L3 -12L5 -15L7 -10Z', '#E9FBFF', '#1C6C96', 1.2], ['M0 -18L2 -14L0 -11L-2 -14Z', 'C', '#1C6C96', 0.8]] },
+  c_rocket: { foot: [['M-10 9L-5 0V4H5V0L10 9L4 7H-4Z', 'C', I, 1.2], ['M-3 7H3L1.500 11L0 9.500L-1.500 11Z', '#FF8A3C']], mid: [[box(-5, -11, 10, 16), '#F2F5F7', I, 1.2], ['M0 -8.500a3 3 0 100 6a3 3 0 000 -6Z', '#5CC4F2', I, 1.2], [box(-5, 0, 10, 2), 'D']], top: [['M-5 -11Q-5 -20 0 -26Q5 -20 5 -11Z', '#D9503F', I, 1.2], ['M-2 -13Q-2 -18 0 -21', null, '#FF9E8F', 1.4]] },
+  d_palace: { foot: [['M-12 9V2L-9 -2L-6 2V0H6V2L9 -2L12 2V9Z', GO, GD, 1.2], ['M-2.500 9V5Q0 1 2.500 5V9Z', GD], ['M-10 4H-8V7H-10ZM8 4H10V7H8Z', GD]], mid: [[box(-5, -10, 10, 11), '#FFE08F', GD, 1.2], ['M-3 -2V-5Q-2 -7 -1 -5V-2ZM1 -2V-5Q2 -7 3 -5V-2Z', GD], ['M-5 0H5', null, '#fff', 1]], top: [['M-6 -10C-9 -15 -3 -17 0 -23C3 -17 9 -15 6 -10Z', 'C', GD, 1.2], [box(-6.5, -11, 13, 2.2), GO, GD, 1], ['M0 -29L1 -26.200H4L1.600 -24.500L2.500 -21.700L0 -23.400L-2.500 -21.700L-1.600 -24.500L-4 -26.200H-1Z', LIT, GD, 0.8]] },
+  d_dragon: { foot: [['M-11 9L-9 0L-6 3L-4 0H4L6 3L9 0L11 9Z', '#3A2A4A', '#120A1C', 1.2], ['M-3 9V5L0 3L3 5V9Z', '#FF6B3C']], mid: [['M-5 1L-4 -10H4L5 1Z', '#54406A', '#120A1C', 1.2], ['M-4.600 -3L-9 -8L-4.200 -7ZM4.600 -3L9 -8L4.200 -7Z', 'C', '#120A1C', 1], ['M-2 -6L0 -4L2 -6L0 -2Z', '#FF6B3C']], top: [['M-6 -10L-9 -20L-4.500 -16L0 -18L4.500 -16L9 -20L6 -10Z', '#3A2A4A', '#120A1C', 1.2], ['M-3.800 -14L-1 -12.500L-3.400 -11.600ZM3.800 -14L1 -12.500L3.400 -11.600Z', LIT], ['M0 -28C5 -23 3.500 -18 0 -18S-4.500 -21 -1.500 -24Q-1 -26 0 -28Z', '#FF6B3C', '#7A2618', 0.8], ['M0 -23Q2 -20 0 -18.600Q-2 -20 0 -23Z', LIT]] },
+}
+const RUBBLE: Part[] = [['M-14 9.500L-12 5.500L-8.500 6.500L-7 9.500ZM6.500 9.500L8.500 6L12 5L14 9.500Z', '#9A8F7A', I, 1]]
+const SMOKE: Part[] = [['M-2 -9a3 3 0 106 0a3 3 0 00-6 0M1 -14a4 4 0 108 0a4 4 0 00-8 0', '#C9D3D588']]
+/** The drawing of a home with 3, 2, 1 or 0 standing pieces. */
+export function towerParts(c: number, id?: string, standing = 3): Part[] {
+  const x = (id && SOLD[id]) || OWN[c] || OWN[0]; if (standing >= 3) return [...x.foot, ...x.mid, ...x.top]
+  return [...x.foot, ...(standing === 2 ? x.mid : []), ...RUBBLE, ...SMOKE.map(([d, f]): Part => [d.replace(/M(-?\d+) (-?\d+)/g, (_, a, b) => `M${a} ${+b - (standing === 2 ? 5 : -5)}`), f])]
+}

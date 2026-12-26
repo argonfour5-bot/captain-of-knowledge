@@ -5,10 +5,11 @@ import { COLOR_DEFAULTS, FEATURES, GROUPS, LISTS, RULES, normalize, question, se
 import { BANK } from '../questions/ar'
 import { Icon } from './art'
 import { Players } from './Players'
+import { Codes } from './Codes'
 import { FREE, ITEMS, SHELVES, itemName, price } from '../shop'
 import { SOUND_NAMES, play, refreshSea, wake } from './sound'
 
-const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'shop', 'switches', 'players'] as const
+const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'shop', 'switches', 'players', 'codes'] as const
 const same = (a: Live, b: Live) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The owner's control panel. `save` is where the changes go; the server decides again who may write there. */
@@ -20,7 +21,7 @@ export function Owner({ save, back, local, extra }: { extra?: React.ReactNode; s
   const publish = async (v: Live) => { setBusy(true); try { await save(v); setBefore(saved); setSaved(v); setLive(v); setMsg(local ? 'publishedHere' : 'published') } catch { setMsg('saveFail') } setBusy(false) }
   return <main className="owner">
     <header><h1>{t('owner')}</h1><button className="ghost" onClick={() => { setLive(saved); refreshSea(); back() }}>{t('menu')}</button></header>
-    <nav className="tabs">{TABS.filter(x => x !== 'players' || !local).map(x => <button key={x} aria-pressed={tab === x} onClick={() => { wake(); setTab(x) }}>{t(`tab_${x}` as Key)}</button>)}</nav>
+    <nav className="tabs">{TABS.filter(x => (x !== 'players' && x !== 'codes') || !local).map(x => <button key={x} aria-pressed={tab === x} onClick={() => { wake(); setTab(x) }}>{t(`tab_${x}` as Key)}</button>)}</nav>
     {tab === 'notes' && <Notes live={live} put={put} />}
     {tab === 'sounds' && <Sounds live={live} put={put} />}
     {tab === 'rules' && <section><p className="hint">{t('rulesHint')}</p>{Object.entries(GROUPS).map(([g, keys]) => <details key={g} open={g === 'war'}><summary>{t(`g_${g}` as Key)}</summary>{(keys as readonly Rule[]).map(k => <Range key={k} label={t(`r_${k}` as Key)} value={live.rules[k]} lo={RULES[k][1]} hi={RULES[k][2]} def={RULES[k][0]} set={v => put({ rules: { ...live.rules, [k]: v } })} />)}</details>)}</section>}
@@ -28,7 +29,7 @@ export function Owner({ save, back, local, extra }: { extra?: React.ReactNode; s
     {tab === 'texts' && <Texts live={live} put={put} />}
     {tab === 'look' && <Look live={live} put={put} />}
     {tab === 'shop' && <Goods live={live} put={put} />}
-    {tab === 'players' && <Players />}
+    {tab === 'players' && <Players />}{tab === 'codes' && <Codes />}
     {tab === 'switches' && <section>{FEATURES.map(k => <Switch key={k} label={t(`f_${k}` as Key)} on={live.features[k]} set={v => put({ features: { ...live.features, [k]: v } })} />)}{extra}</section>}
     <footer>
       {msg && <p role="status">{t(msg)}</p>}

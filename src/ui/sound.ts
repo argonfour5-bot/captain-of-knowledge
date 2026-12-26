@@ -28,6 +28,8 @@ const SOUNDS = {
   crumble: [[110, 0, 0.35, 0.24, 38], [240, 0.03, 0.12, 0.08, 70], [90, 0.18, 0.5, 0.2, 32], [170, 0.3, 0.14, 0.07, 60], [130, 0.46, 0.2, 0.08, 45]],
   ring: [0, 0.07, 0.14, 0.21, 0.28, 0.35, 0.8, 0.87, 0.94, 1.01, 1.08, 1.15].map((t, i): Note => [i % 2 ? 1175 : 932, t, 0.07, 0.07]),
   voice: [],
+  // Something new is yours: a quick climb, a bright chord and a little glitter.
+  unlock: [[523, 0, 0.12, 0.07], [659, 0.09, 0.12, 0.07], [784, 0.18, 0.12, 0.07], [1047, 0.3, 0.9, 0.09], [784, 0.3, 0.9, 0.06], [659, 0.3, 0.9, 0.06], [131, 0.3, 0.8, 0.1], [2093, 0.5, 0.12, 0.03], [2637, 0.62, 0.12, 0.03], [3136, 0.74, 0.3, 0.03]],
 } satisfies Record<string, Note[]>
 export type SoundName = keyof typeof SOUNDS
 export const SOUND_NAMES = Object.keys(SOUNDS) as SoundName[]

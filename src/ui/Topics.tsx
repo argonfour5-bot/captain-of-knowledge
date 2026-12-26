@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { t } from '../i18n/ar'
-import { MIN_TOPICS, skipped, topics, useLive } from '../live'
+import { HARD, MIN_TOPICS, skipped, topics, useLive, type Hard } from '../live'
 import { CAT_ICON, Icon } from './art'
 import { play, wake } from './sound'
 
@@ -20,3 +20,5 @@ export function Topics({ off, set, open }: { off: string[]; set: (off: string[])
     {no.length > 0 && <button type="button" className="link" onClick={() => { play('tap'); setFew(false); set([]) }}>{t('allBack')}</button>}
   </details>
 }
+/** How hard the questions are. It counts for everybody in the match. */
+export const Hardness = ({ value, set }: { value: Hard; set: (h: Hard) => void }) => <fieldset className="seg"><legend>{t('hardness')}</legend>{HARD.map(h => <label key={h}><input type="radio" name="hard" checked={value === h} onChange={() => { wake(); play('tap'); set(h) }} /><span>{t(`hq_${h}`)}</span></label>)}</fieldset>

@@ -1,29 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import type { Note, Profile } from '../net/account'
+import { useState } from 'react'
+import type { Profile } from '../net/account'
 import { t } from '../i18n/ar'
 import { live } from '../live'
-import { ITEMS, itemName } from '../shop'
 import { Drop } from './art'
-import { Thing } from './Shop'
 import { play, wake } from './sound'
 
-const Box = () => <svg className="present" viewBox="0 0 120 110" aria-hidden="true">
-  <g className="lid"><path d="M10 38H110V58H10Z" fill="#FF6B57" stroke="#2B1A02" strokeWidth="4" strokeLinejoin="round" /><path d="M52 38H68V58H52Z" fill="#FFE45C" /><path d="M60 38C40 34 30 10 44 8S60 28 60 38C60 28 62 6 76 8S80 34 60 38Z" fill="#FFE45C" stroke="#2B1A02" strokeWidth="4" strokeLinejoin="round" /></g>
-  <path d="M17 60H103V104H17Z" fill="#D9503F" stroke="#2B1A02" strokeWidth="4" strokeLinejoin="round" /><path d="M52 60H68V104H52Z" fill="#FFC45C" />
-</svg>
-/** A gift from the owner. The oil and the item are already in the account; this is the moment the player sees them. */
-export function Present({ note, me, took }: { note: Note; me: Profile; took: (p: Profile) => void }) {
-  const ref = useRef<HTMLDialogElement>(null), done = useRef(false), item = ITEMS.find(i => i.id === note.item)
-  useEffect(() => { ref.current?.showModal(); play('win') }, [])
-  const take = () => {
-    if (done.current) return
-    done.current = true; wake(); play('taken'); const left = { ...me, notes: me.notes.filter(n => n.id !== note.id) }; took(left)
-    void import('../net/account').then(a => a.seen(note.id)).catch(() => { /* it is shown again next time */ })
-  }
-  return <dialog ref={ref} onClose={take}><div className="inner gifted"><Box /><h2>{t('giftCame')}</h2>{note.msg && <p>{note.msg}</p>}
-    {note.n > 0 && <b className="sum"><Drop /><span dir="ltr">+{note.n.toLocaleString("en")}</span></b>}{item && <div className="won"><Thing item={item} c={me.captain} /><b>{itemName(item.id)}</b></div>}
-    <button className="big" autoFocus onClick={take}>{t('thanks')}</button></div></dialog>
-}
 const two = (n: number) => `${n}`.padStart(2, '0')
 export function isBirthday(born: string | undefined, d = new Date()) {
   const leap = new Date(d.getFullYear(), 1, 29).getMonth() === 1

@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { flagOf, lookOf } from '../shop'
 import { Pics } from './pic'
+import { towerParts } from './towers'
 import { Back, Extra, Hat, flagUri, shipParts, type Part } from './shopart'
 export const COLORS = ['#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF']
 export const DEEP = ['#8A5A12', '#8E2A20', '#146B52', '#4B3A9E']
@@ -60,6 +61,7 @@ export function Ship({ c, look }: { c: number; look?: string }) {
     {f && <image x="1" y="-31" width="15" height="10" preserveAspectRatio="none" href={flagUri(f)} />}</g>
 }
 export const ShipPic = ({ c, look }: { c: number; look?: string }) => <svg className="shippic" viewBox="-20 -34 40 50" aria-hidden="true"><Ship c={c} look={look} /></svg>
+export const TowerPic = ({ c, look }: { c: number; look?: string }) => <svg className="towerpic" viewBox="-17 -32 34 45" aria-hidden="true"><ellipse cy="9.500" rx="15" ry="3" fill="#071A2166" />{towerParts(c, lookOf(look).tower).map(([d, f, s, w], i) => <path key={i} d={d} fill={f === 'C' ? COLORS[c] : f === 'D' ? DEEP[c] : f ?? 'none'} stroke={s === 'C' ? COLORS[c] : s === 'D' ? DEEP[c] : s} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" />)}</svg>
 export function Lighthouse({ lit }: { lit: boolean }) {
   return <g>
     <path d="M-5 10L-3.400-8H3.400L5 10Z" fill={lit ? '#F7F3E8' : '#3F646C'} />
