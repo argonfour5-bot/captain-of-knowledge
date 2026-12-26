@@ -1,5 +1,6 @@
 import type { Bank, Category } from '../engine/types'
 import { MORE } from './ar2'
+import { EASY } from './ar4'
 import { NEWEST } from './ar3'
 
 // DRAFT question bank, written for this game. Every line needs a human check before the public launch.
@@ -245,3 +246,4 @@ const add = (data: typeof DATA, m: string, e: string) => {
 add(DATA, 'm', 'e')
 add(MORE, 'n', 'f')
 add(NEWEST, 'o', 'g')
+add(EASY, 'p', 'h')
