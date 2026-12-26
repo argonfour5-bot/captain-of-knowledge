@@ -13,8 +13,13 @@ import { towerParts } from './towers'
 
 type Spot = [number, number]
 const LAND = raw as unknown as { shape: MultiPolygon; dots: Spot[] }[]
-/** Half of the points, for the moments when the world turns. The choice depends only on the point, so neighbours keep one common border. */
-const LIGHT = LAND.map(l => ({ ...l.shape, coordinates: l.shape.coordinates.map(poly => poly.map(ring => (ring.length < 14 ? ring : ring.filter(([x, y], i) => i === 0 || i === ring.length - 1 || Math.abs(Math.round(x * 100) * 7 + Math.round(y * 100) * 13) % 5 < 2)))) })) as MultiPolygon[]
+/** One fixed shape for every land, whether the world moves or not, so borders never change their form.
+    Long straight edges get extra points here once, and the projection adds none of its own while turning. */
+LAND.forEach(l => { l.shape = { ...l.shape, coordinates: l.shape.coordinates.map(poly => poly.map(ring => ring.flatMap((q, i) => {
+  const next = ring[i + 1]; if (!next) return [q]
+  const n = Math.ceil(geoDistance(q as Spot, next as Spot) / 0.035); if (n < 2) return [q]
+  const go = geoInterpolate(q as Spot, next as Spot); return Array.from({ length: n }, (_, k) => (k ? go(k / n) : q))
+}))) } })
 const GRID = geoGraticule10(), SPHERE = { type: 'Sphere' } as const
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -72,7 +77,7 @@ export function World({ m, options, chosen, onPick, view, setView, fixed, turned
 
   useEffect(() => {
     const el = cv.current!, ctx = el.getContext('2d')!, calm = still(), back = document.createElement('canvas'), bx = back.getContext('2d')!, names = document.createElement('canvas'), nx = names.getContext('2d')!
-    let W = 0, H = 0, D = 1, raf = 0, last = 0, drawn = 0, key = '', low = pad, rough = false
+    let W = 0, H = 0, D = 1, raf = 0, last = 0, drawn = 0, key = '', low = pad
     const ships = m.state.players.map(p => ({ from: ISLANDS[p.at].port, to: ISLANDS[p.at].port, t: 1 }))
     const owners = m.state.islands.map(i => i.owner), flash = new Map<number, number>()
     const size = new ResizeObserver(() => { if (!box.current) return; W = box.current.clientWidth; H = box.current.clientHeight; D = Math.min(2, devicePixelRatio || 1); for (const c of [el, back, names]) { c.width = W * D; c.height = H * D } ctx.setTransform(D, 0, 0, D, 0, 0); bx.setTransform(D, 0, 0, D, 0, 0); nx.setTransform(D, 0, 0, D, 0, 0); key = '' })
@@ -83,18 +88,19 @@ export function World({ m, options, chosen, onPick, view, setView, fixed, turned
       const dt = Math.min(0.05, (now - last) / 1000); last = now
       const { options: opts, chosen: sel, view: mode, pad: want } = live.current, st = m.state, c = cam.current, globe = mode === 'globe', tm = calm ? 0 : now / 1000
       const e = calm ? 1 : 1 - Math.exp(-dt * 5)
-      if (!c.held) { const dx = ((c.to[0] - c.at[0] + 540) % 360) - 180; c.at = [c.at[0] + dx * e, c.at[1] + (c.to[1] - c.at[1]) * e] }
+      if (!c.held) { const dx = ((c.to[0] - c.at[0] + 540) % 360) - 180; c.at = [c.at[0] + dx * e, c.at[1] + (c.to[1] - c.at[1]) * e]; if (Math.abs(dx) + Math.abs(c.to[1] - c.at[1]) < 0.06) c.at = [...c.to] }
       else if (Math.abs(c.spin[0]) + Math.abs(c.spin[1]) > 0.5) { c.at = [((c.at[0] + c.spin[0] * dt + 540) % 360) - 180, Math.max(-60, Math.min(70, c.at[1] + c.spin[1] * dt))]; const f = Math.exp(-dt * 4); c.spin = [c.spin[0] * f, c.spin[1] * f]; if (!globe) c.at[0] = Math.max(-170, Math.min(175, c.at[0])) }
-      c.zoom += (c.zoomTo - c.zoom) * e; low += ((fixed ? 0 : want) - low) * e
+      c.zoom += (c.zoomTo - c.zoom) * e; if (Math.abs(c.zoomTo - c.zoom) < 0.002) c.zoom = c.zoomTo
+      low += ((fixed ? 0 : want) - low) * e; if (Math.abs(want - low) < 0.5) low = fixed ? 0 : want
       st.islands.forEach((i, id) => { if (i.owner !== owners[id]) { owners[id] = i.owner; if (!calm) flash.set(id, now) } })
 
       // The world itself is drawn again only when it moved or changed. In between only the small things on top move.
-      const sig = `${mode}|${c.at[0].toFixed(2)},${c.at[1].toFixed(2)}|${c.zoom.toFixed(3)}|${low.toFixed(0)}|${sel}|${opts.join()}|${st.islands.map(i => `${i.owner}${i.fog ? 'f' : ''}`).join('')}|${st.players.map(p => p.walls).join('')}`
-      const moved = sig !== key || rough; if (!moved && now - drawn < 38) return
+      const sig = `${mode}|${c.at[0].toFixed(3)},${c.at[1].toFixed(3)}|${c.zoom.toFixed(4)}|${low.toFixed(1)}|${sel}|${opts.join()}|${st.islands.map(i => `${i.owner}${i.fog ? 'f' : ''}`).join('')}|${st.players.map(p => p.walls).join('')}`
+      const moved = sig !== key; if (!moved && now - drawn < 38) return
       drawn = now
       const free = H - low, Y = free / 2, p = globe ? geoOrthographic() : geoNaturalEarth1()
-      const R = (globe ? Math.min(free / 2 - 6, W * 0.66) : fixed ? Math.min(W / 5.5, H / 2.9) : Math.max(W / 5.5, free / 2.95)) * c.zoom
-      p.scale(R).translate([W / 2, Y]).precision(globe ? 0.7 : 0.9)
+      const R = (globe ? Math.min((H - 80) / 2 - 6, W * 0.66) : fixed ? Math.min(W / 5.5, H / 2.9) : Math.max(W / 5.5, (H - 80) / 2.95)) * c.zoom
+      p.scale(R).translate([W / 2, Y]).precision(0)
       if (globe) p.rotate([-c.at[0], -Math.max(-55, Math.min(55, c.at[1]))]).clipAngle(90)
       else {
         // On the flat map we slide instead of turning, and stop at the edges.
@@ -104,12 +110,12 @@ export function World({ m, options, chosen, onPick, view, setView, fixed, turned
       proj.current = p
       const centre: Spot = [c.at[0], Math.max(-55, Math.min(55, c.at[1]))], seen = (q: Spot) => !globe || geoDistance(q, centre) < 1.42
       const k = globe ? Math.min(1.35, 0.95 + 0.25 * (c.zoom - 1)) : fixed ? 0.6 : Math.min(1.25, 0.85 + 0.3 * (c.zoom - 1))
-      if (moved) { rough = sig !== key; key = sig; world(rough, bx, p, R, Y, globe, st, opts, sel, seen, k, centre, c.zoom) }
+      if (moved) { key = sig; world(bx, p, R, Y, globe, st, opts, sel, seen, k, centre, c.zoom) }
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, el.width, el.height); ctx.drawImage(back, 0, 0); ctx.restore()
 
       const path = geoPath(p, ctx)
       // Lands that can be chosen breathe.
-      if (opts.length) { ctx.beginPath(); opts.forEach(o => { if (o !== sel) path(rough ? LIGHT[o] : LAND[o].shape) }); ctx.globalAlpha = calm ? 0.2 : 0.16 + 0.16 * Math.sin(tm * 4.5); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.globalAlpha = 1 }
+      if (opts.length) { ctx.beginPath(); opts.forEach(o => { if (o !== sel) path(LAND[o].shape) }); ctx.globalAlpha = calm ? 0.2 : 0.16 + 0.16 * Math.sin(tm * 4.5); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.globalAlpha = 1 }
       // A land that changed hands flashes, and a ring runs out from it.
       flash.forEach((at, id) => {
         const a = (now - at) / 1100; if (a >= 1) { flash.delete(id); return }
@@ -128,28 +134,30 @@ export function World({ m, options, chosen, onPick, view, setView, fixed, turned
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(names, 0, 0); ctx.restore()
     }
 
-    const world = (fast: boolean, g: CanvasRenderingContext2D, p: GeoProjection, R: number, Y: number, globe: boolean, st: Board['state'], opts: number[], sel: number | null, seen: (q: Spot) => boolean, k: number, centre: Spot, zoom: number) => {
+    const world = (g: CanvasRenderingContext2D, p: GeoProjection, R: number, Y: number, globe: boolean, st: Board['state'], opts: number[], sel: number | null, seen: (q: Spot) => boolean, k: number, centre: Spot, zoom: number) => {
       const path = geoPath(p, g); g.clearRect(0, 0, W, H); g.lineJoin = 'round'
       if (globe) { const halo = g.createRadialGradient(W / 2, Y, R * 0.97, W / 2, Y, R * 1.09); halo.addColorStop(0, '#8FE3E866'); halo.addColorStop(1, '#8FE3E800'); g.fillStyle = halo; g.beginPath(); g.arc(W / 2, Y, R * 1.09, 0, 7); g.fill() }
       const sea = g.createRadialGradient(W / 2 - R * 0.3, Y - R * 0.4, R * 0.1, W / 2, Y, globe ? R : R * 2.6); sea.addColorStop(0, '#1D6A7E'); sea.addColorStop(1, '#0D3B4A')
-      g.beginPath(); path(SPHERE); g.fillStyle = sea; g.fill()
-      g.beginPath(); path(GRID); g.strokeStyle = '#EAF4F10D'; g.lineWidth = 1; g.stroke()
+      p.precision(0.7); g.beginPath(); path(SPHERE); g.fillStyle = sea; g.fill()
+      g.beginPath(); path(GRID); g.strokeStyle = '#EAF4F10D'; g.lineWidth = 1; g.stroke(); p.precision(0)
       LAND.forEach((l, id) => {
         const isle = st.islands[id], own = isle.owner === null ? null : st.players[isle.owner], can = opts.includes(id)
-        g.beginPath(); path(fast ? LIGHT[id] : l.shape); g.fillStyle = own ? COLORS[own.captain] : isle.fog ? FOGGY : FREE; g.fill()
+        g.beginPath(); path(l.shape); g.fillStyle = own ? COLORS[own.captain] : isle.fog ? FOGGY : FREE; g.fill()
         // The home land does not look like the others: dark, with rays of its captain's colour and a double border.
         const base = own?.home === id && m.kind(id) === 'home'
-        if (base) { const q = p(ISLANDS[id].at); g.fillStyle = DEEP[own.captain]; g.fill(); if (q && seen(ISLANDS[id].at)) { g.save(); g.clip(); g.fillStyle = COLORS[own.captain]; g.globalAlpha = 0.6; const far = R * 0.8; g.beginPath(); for (let n = 0; n < 12; n++) { const a = n * Math.PI / 6; g.moveTo(q[0], q[1]); g.lineTo(q[0] + Math.cos(a) * far, q[1] + Math.sin(a) * far); g.lineTo(q[0] + Math.cos(a + 0.26) * far, q[1] + Math.sin(a + 0.26) * far); g.closePath() } g.fill(); g.restore(); g.beginPath(); path(fast ? LIGHT[id] : l.shape) } }
+        if (base) { const q = p(ISLANDS[id].at); g.fillStyle = DEEP[own.captain]; g.fill(); if (q && seen(ISLANDS[id].at)) { g.save(); g.clip(); g.fillStyle = COLORS[own.captain]; g.globalAlpha = 0.6; const far = R * 0.8; g.beginPath(); for (let n = 0; n < 12; n++) { const a = n * Math.PI / 6; g.moveTo(q[0], q[1]); g.lineTo(q[0] + Math.cos(a) * far, q[1] + Math.sin(a) * far); g.lineTo(q[0] + Math.cos(a + 0.26) * far, q[1] + Math.sin(a + 0.26) * far); g.closePath() } g.fill(); g.restore(); g.beginPath(); path(l.shape) } }
         // While choosing, everything that cannot be chosen steps back.
         if (opts.length && !can) { g.fillStyle = base ? '#0B2F3A55' : '#0B2F3A99'; g.fill() }
         g.strokeStyle = EDGE; g.lineWidth = own ? 1.6 : 1.2; g.stroke()
       })
-      st.players.forEach(o => { if (o.out || m.kind(o.home) !== 'home') return; g.beginPath(); path(fast ? LIGHT[o.home] : LAND[o.home].shape); g.strokeStyle = '#FFF3CF'; g.lineWidth = 5; g.stroke(); g.strokeStyle = COLORS[o.captain]; g.lineWidth = 2.2; g.stroke() })
-      opts.forEach(id => { g.beginPath(); path(fast ? LIGHT[id] : LAND[id].shape); g.strokeStyle = id === sel ? '#FFE45C' : '#FFFFFF'; g.lineWidth = id === sel ? 5 : 3; g.stroke() })
+      st.players.forEach(o => { if (o.out || m.kind(o.home) !== 'home') return; g.beginPath(); path(LAND[o.home].shape); g.strokeStyle = '#FFF3CF'; g.lineWidth = 5; g.stroke(); g.strokeStyle = COLORS[o.captain]; g.lineWidth = 2.2; g.stroke() })
+      opts.forEach(id => { g.beginPath(); path(LAND[id].shape); g.strokeStyle = id === sel ? '#FFE45C' : '#FFFFFF'; g.lineWidth = id === sel ? 5 : 3; g.stroke() })
+      p.precision(0.7)
       ROUTES.forEach(([a, b]) => {
         const o = st.islands[a].owner; if (o === null || o !== st.islands[b].owner || opts.length) return
         g.beginPath(); path({ type: 'LineString', coordinates: [ISLANDS[a].at, ISLANDS[b].at] }); g.strokeStyle = `${DEEP[st.players[o].captain]}AA`; g.lineWidth = 2.5; g.setLineDash([2, 5]); g.lineCap = 'round'; g.stroke(); g.setLineDash([]); g.lineCap = 'butt'
       })
+      p.precision(0)
       const taken: [number, number, number, number][] = [], late: (() => void)[] = []
       const rank = (id: number) => (id === sel ? 0 : opts.includes(id) ? 1 : m.kind(id) === 'home' ? 2 : 3)
       ISLANDS.map(i => i.id).sort((a, b) => rank(a) - rank(b) || geoDistance(ISLANDS[a].at, centre) - geoDistance(ISLANDS[b].at, centre)).forEach(id => {
