@@ -5,21 +5,21 @@ import { Match } from '../engine/match'
 import type { Rng } from '../engine/rng'
 import { CATEGORIES } from '../engine/types'
 import type { Agent, AskContext, Bank, Clock, Helper, Level, MatchState } from '../engine/types'
-import { applyRules, live, mask, normalize, type Rule } from '../live'
+import { HARD, applyRules, live, mask, normalize, type Hard, type Rule } from '../live'
 import { clean, type Line } from '../ui/text'
 import { Human, type Req } from '../ui/human'
 import type { Link } from './link'
 import { botLook, emoteOf, tidy } from '../shop'
 import { safePic } from '../ui/pic'
 
-export const VERSION = 5
+export const VERSION = 6
 export interface Who { name: string; captain: number; look?: string; level?: number; pic?: string }
 export interface SeatInfo extends Who { on: boolean; bet?: boolean }
 /** Oil the players put on this match: the best of these seats takes all of it. */
 export interface Pot { stake: number; seats: number[] }
 interface Ask { n: number; k: Req['k']; a?: number; b?: number; can?: Record<Helper, boolean> }
 type ToGuest =
-  | { t: 'lobby'; seats: SeatInfo[]; you: number; size: number; stake: number; off: string[] }
+  | { t: 'lobby'; seats: SeatInfo[]; you: number; size: number; stake: number; off: string[]; hard: Hard }
   | { t: 'pics'; pics: Record<number, string> }
   | { t: 'state'; match: number; s: MatchState; homes: number[]; you: number; age: number; pot: Pot | null; rules: Record<Rule, number>; ask: Ask | null; ready: boolean }
   | { t: 'chat'; lines: Line[] } | { t: 'no'; why: 'full' | 'started' | 'old' } | { t: 'bye' }
@@ -63,6 +63,8 @@ export class HostRoom {
   /** Topics the host switched off for this room. */
   off: string[] = []
   setOff(off: string[]) { this.off = off; this.lobby() }
+  hard: Hard = 'easy'
+  setHard(h: Hard) { this.hard = h; this.lobby() }
   private friends: Friend[] = []
   private ready = new Set<number>()
   private phase: unknown = null
@@ -119,7 +121,7 @@ export class HostRoom {
     this.friends.push(f); this.album(); this.size = Math.max(this.size, this.friends.length + 1); this.lobby(); link.send({ t: 'chat', lines: this.lines } satisfies ToGuest)
     return f
   }
-  private lobby() { this.friends.forEach((f, i) => f.link?.send({ t: 'lobby', seats: this.seats, you: i + 1, size: this.size, stake: this.stake, off: this.off } satisfies ToGuest)); this.draw() }
+  private lobby() { this.friends.forEach((f, i) => f.link?.send({ t: 'lobby', seats: this.seats, you: i + 1, size: this.size, stake: this.stake, off: this.off, hard: this.hard } satisfies ToGuest)); this.draw() }
 
   start(names: string[], seen: string[] = []): Promise<boolean> {
     applyRules(); this.rules = live().rules; this.board?.stop(); this.friends = this.friends.filter(f => f.link); this.ready.clear(); this.no++
@@ -169,6 +171,7 @@ export class GuestRoom {
   stake = 0
   pot: Pot | null = null
   off: string[] = []
+  hard: Hard = 'easy'
   pics: Record<number, string> = {}
   waiting = false
   /** True once the phone is inside the room's line, even if the host has not answered yet. */
@@ -198,7 +201,7 @@ export class GuestRoom {
   private data(raw: unknown) {
     if (!isObj(raw)) return
     const d = raw as unknown as ToGuest
-    if (d.t === 'lobby') { this.seats = d.seats; this.me = d.you; this.size = d.size; this.stake = int(d.stake, 0, 100) ? d.stake : 0; this.off = Array.isArray(d.off) ? d.off.filter(c => (CATEGORIES as string[]).includes(c)) : []; if (!this.board) this.status = 'lobby' }
+    if (d.t === 'lobby') { this.seats = d.seats; this.me = d.you; this.size = d.size; this.stake = int(d.stake, 0, 100) ? d.stake : 0; this.off = Array.isArray(d.off) ? d.off.filter(c => (CATEGORIES as string[]).includes(c)) : []; this.hard = HARD.find(h => h === d.hard) ?? 'easy'; if (!this.board) this.status = 'lobby' }
     else if (d.t === 'pics') this.pics = Object.fromEntries(isObj(d.pics) ? Object.entries(d.pics).flatMap(([c, v]) => { const p = safePic(v); return /^[0-3]$/.test(c) && p ? [[c, p]] : [] }) : [])
     else if (d.t === 'chat') this.lines = d.lines
     else if (d.t === 'no') { this.status = d.why; this.over = true }

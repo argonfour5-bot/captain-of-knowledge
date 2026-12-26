@@ -3,6 +3,7 @@ import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmail
 import { get, increment, limitToLast, orderByChild, query, ref, serverTimestamp, update } from 'firebase/database'
 import { live } from '../live'
 import { clean } from '../ui/text'
+import { WEEK, addTally, cleanGift, dayOil, streak, taskOil, taskState, today, type Tally } from '../daily'
 import { levelGift } from '../levels'
 import { known, tidy } from '../shop'
 import { safePic } from '../ui/pic'
@@ -10,15 +11,21 @@ import { account, db, line, soon, withGoogle } from './fire'
 
 /** A gift from the owner, waiting to be seen. Its oil and item are already in the account. */
 export interface Note { id: string; n: number; msg: string; item?: string; at: number }
-export interface Profile { name: string; captain: number; oil: number; xp: number; games: number; wins: number; at: number; gift?: number; look: string; own: string[]; pic?: string; notes: Note[]; born?: string; bday?: number }
-export interface Change { oil?: number; xp?: number; games?: number; wins?: number }
+export interface Profile { name: string; captain: number; oil: number; xp: number; games: number; wins: number; at: number; gift?: number; look: string; own: string[]; pic?: string; notes: Note[]; born?: string; bday?: number
+  /** Day of the gift row, today's counts, and the day each task was paid. */
+  day?: number; prog?: string; task: number[]
+  /** Own invitation code, the code this player came with, and how many friends came. */
+  ref?: string; from?: string; pals: number; palIds: string[]; used: string[] }
+export interface Change { oil?: number; xp?: number; games?: number; wins?: number; add?: Tally; day?: number }
+export interface GiftCode { code: string; n: number; item?: string; msg?: string; until: number; max: number; used: number }
 export const MAX_GAIN = 400
-const DAY = 72000000 // 20 hours, so the gift can be taken at about the same time every day
 const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0)
 const here = () => { const u = account().currentUser; if (!u || u.isAnonymous) throw new Error('signed out'); return u }
 const mine = () => ref(db, `users/${here().uid}`)
 const notes = (v: unknown): Note[] => (typeof v !== 'object' || !v ? [] : Object.entries(v as Record<string, Partial<Note>>).map(([id, x]) => ({ id, n: whole(x?.n), msg: clean(String(x?.msg ?? '')).slice(0, 120), item: known(String(x?.item)) ? String(x.item) : undefined, at: whole(x?.at) })).sort((a, b) => a.at - b.at))
-const read = (v: Partial<Profile> & { note?: unknown }): Profile => ({ notes: notes(v.note), born: typeof v.born === 'string' && /^\d\d-\d\d$/.test(v.born) ? v.born : undefined, bday: v.bday, name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), pic: safePic(v.pic), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
+const keys = (v: unknown) => Object.keys(typeof v === 'object' && v ? v : {})
+const str = (v: unknown, r: RegExp) => (typeof v === 'string' && r.test(v) ? v : undefined)
+const read = (v: Partial<Profile> & { note?: unknown; pal?: unknown }): Profile => ({ day: whole(v.day), prog: str(v.prog, /^\d+:[\d,]+$/), task: [0, 1, 2, 3].map(i => whole((v.task as Record<number, unknown> | undefined)?.[i])), ref: str(v.ref, /^[A-Z0-9]{6}$/), from: str(v.from, /^[A-Z0-9]{6}$/), palIds: keys(v.pal), pals: keys(v.pal).length, used: keys(v.used), notes: notes(v.note), born: typeof v.born === 'string' && /^\d\d-\d\d$/.test(v.born) ? v.born : undefined, bday: v.bday, name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), pic: safePic(v.pic), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
 
 /** Reads the account, and makes it on the first visit. */
 async function open(first: Change & { name: string; captain: number }): Promise<Profile> {
@@ -27,7 +34,7 @@ async function open(first: Change & { name: string; captain: number }): Promise<
     const s = await get(mine()); if (s.exists()) return read(s.val())
     const games = Math.min(300, whole(first.games)), name = clean(first.name || u.displayName || '').slice(0, 14).trim() || `قبطان ${100 + Math.floor(Math.random() * 900)}`
     const p = { name, captain: first.captain, oil: live().rules.welcome, xp: Math.min(3000, whole(first.xp)), games, wins: Math.min(games, whole(first.wins)) }
-    await update(mine(), { ...p, at: serverTimestamp() }); return { ...p, at: Date.now(), look: '', own: [], notes: [] }
+    await update(mine(), { ...p, at: serverTimestamp() }); return { ...p, at: Date.now(), look: '', own: [], notes: [], task: [0, 0, 0, 0], pals: 0, palIds: [], used: [] }
   })
 }
 type First = Parameters<typeof open>[0]
@@ -42,8 +49,47 @@ export const who = () => { const u = account().currentUser; return u ? { mail: u
 export const rename = (name: string, captain: number) => line(async () => { await update(mine(), { name: clean(name).slice(0, 14).trim(), captain, at: serverTimestamp() }); return read((await get(mine())).val()) })
 /** Puts oil on the table. It must be saved before the match starts. */
 export const pay = (n: number) => line(async () => { const p = read((await get(mine())).val()); if (p.oil < n) throw new Error('poor'); await update(mine(), { oil: increment(-n), at: serverTimestamp() }); return { ...p, oil: p.oil - n } })
-export const giftReady = (p: Profile) => live().rules.daily > 0 && (!p.gift || Date.now() - p.gift > DAY)
-export const gift = () => line(async () => { const p = read((await get(mine())).val()), oil = p.oil + live().rules.daily; await update(mine(), { oil: increment(live().rules.daily), gift: serverTimestamp(), at: serverTimestamp() }); return { ...p, oil, gift: Date.now() } })
+/** Today's gift. The server checks that 20 hours passed, and that the row was not broken. */
+export const gift = () => line(async () => {
+  const p = read((await get(mine())).val()), d = streak(p).next, n = dayOil(d), badge = d === 7 && !p.own.includes(WEEK)
+  await update(mine(), { oil: increment(n), gift: serverTimestamp(), day: d, at: serverTimestamp(), ...(badge ? { [`own/${WEEK}`]: true } : {}) }); return { ...p, oil: p.oil + n, gift: Date.now(), day: d, own: badge ? [...p.own, WEEK] : p.own }
+})
+/** Pays finished tasks. Each one can be paid once a day. */
+export const claimTasks = (slots: number[]) => line(async () => {
+  const p = read((await get(mine())).val()), day = today(), ok = taskState(p, day).slots.filter(i => slots.includes(i)); if (!ok.length) return p
+  const n = ok.reduce((a, i) => a + taskOil(i), 0), task = p.task.map((x, i) => (ok.includes(i) ? day : x))
+  await update(mine(), { oil: increment(n), at: serverTimestamp(), ...Object.fromEntries(ok.map(i => [`task/${i}`, day])) }); return { ...p, oil: p.oil + n, task }
+})
+/** A gift code. The server gives it once to each account, until its last day or its last use. */
+export const redeem = (raw: string) => line(async (): Promise<{ bad: string } | { p: Profile; n: number; item?: string; msg?: string }> => {
+  const code = cleanGift(raw), u = here(), s = await get(ref(db, `codes/${code}`)); if (!s.exists()) return { bad: 'codeBad' }
+  const c = s.val() as Partial<GiftCode>, p = read((await get(mine())).val()), n = whole(c.n), item = c.item && known(c.item) && !p.own.includes(c.item) ? c.item : undefined
+  if (p.used.includes(code)) return { bad: 'codeUsed' }
+  if (whole(c.until) < Date.now() || (whole(c.max) > 0 && whole(c.used) >= whole(c.max))) return { bad: 'codeOld' }
+  const me = `users/${u.uid}`
+  await update(ref(db), { [`${me}/oil`]: increment(n), [`${me}/redeem`]: code, [`${me}/used/${code}`]: true, [`${me}/at`]: serverTimestamp(), [`codes/${code}/used`]: increment(1), ...(item ? { [`${me}/own/${item}`]: true } : {}) })
+  return { p: { ...p, oil: p.oil + n, used: [...p.used, code], own: item ? [...p.own, item] : p.own }, n, item, msg: c.msg ? clean(c.msg).slice(0, 120) : undefined }
+})
+/** Makes this player's invitation code, once. */
+export const myRef = () => line(async () => {
+  const u = here(), p = read((await get(mine())).val()); if (p.ref) return p
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('')
+  await update(ref(db), { [`users/${u.uid}/ref`]: code, [`users/${u.uid}/at`]: serverTimestamp(), [`refs/${code}/u`]: u.uid }); return { ...p, ref: code }
+})
+/** A new player who came with a friend's link gets his gift after his first match, and the friend is told. */
+export const joined = (code: string) => line(async () => {
+  const u = here(), p = read((await get(mine())).val()), n = live().rules.pal; if (p.from || p.ref === code || !p.games) return null
+  await update(ref(db), { [`users/${u.uid}/from`]: code, [`users/${u.uid}/oil`]: increment(n), [`users/${u.uid}/at`]: serverTimestamp(), [`refs/${code}/by/${u.uid}`]: p.name }); return { ...p, from: code, oil: p.oil + n }
+})
+/** Friends who came with my link and played: each one pays once. */
+export const newPals = () => line(async () => {
+  let p = read((await get(mine())).val()); const names: string[] = [], n = live().rules.pal; if (!p.ref) return { p, names, n }
+  const by = ((await get(ref(db, `refs/${p.ref}`))).val() as { by?: Record<string, unknown> } | null)?.by ?? {}
+  for (const [id, name] of Object.entries(by).filter(([id]) => !p.palIds.includes(id)).slice(0, 10)) {
+    await update(mine(), { [`pal/${id}`]: true, palNow: id, oil: increment(n), at: serverTimestamp() }); p = { ...p, oil: p.oil + n, palIds: [...p.palIds, id], pals: p.pals + 1 }; names.push(clean(String(name)).slice(0, 14))
+  }
+  return { p, names, n }
+})
 
 /** The birthday gift, once a year. */
 export const birthday = () => line(async () => { const p = read((await get(mine())).val()), oil = p.oil + live().rules.birth; await update(mine(), { oil: increment(live().rules.birth), bday: serverTimestamp(), at: serverTimestamp() }); return { ...p, oil, bday: Date.now() } })
@@ -65,7 +111,7 @@ export const wear = (look: string) => line(async () => { const p = read((await g
 const box = () => `cok-results:${here().uid}`
 const waiting = (): (Change & { tries?: number })[] => { try { const v = JSON.parse(localStorage.getItem(box()) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
 const store = (v: Change[]) => { try { localStorage.setItem(box(), JSON.stringify(v.slice(-10))) } catch { /* private mode */ } }
-export function result(c: Change) { store([...waiting(), { oil: Math.min(MAX_GAIN, whole(c.oil)), xp: Math.min(200, whole(c.xp)), games: c.games ? 1 : 0, wins: c.wins ? 1 : 0 }]); return deliver() }
+export function result(c: Change) { store([...waiting(), { oil: Math.min(MAX_GAIN, whole(c.oil)), xp: Math.min(200, whole(c.xp)), games: c.games ? 1 : 0, wins: c.wins ? 1 : 0, add: c.add, day: today() }]); return deliver() }
 let busy: Promise<Profile | null> | null = null
 export const deliver = () => (busy ??= send().finally(() => { busy = null }))
 async function send(): Promise<Profile | null> {
@@ -73,7 +119,7 @@ async function send(): Promise<Profile | null> {
   for (let c = waiting()[0]; c; c = waiting()[0]) {
     try {
       last = await line(async () => {
-        const p = read((await get(mine())).val()), xp = p.xp + (c.xp ?? 0), n = { oil: p.oil + Math.min(MAX_GAIN, (c.oil ?? 0) + levelGift(p.xp, xp)), xp, games: p.games + (c.games ?? 0), wins: p.wins + (c.wins ?? 0) }
+        const p = read((await get(mine())).val()), xp = p.xp + (c.xp ?? 0), n = { oil: p.oil + Math.min(MAX_GAIN, (c.oil ?? 0) + levelGift(p.xp, xp)), xp, games: p.games + (c.games ?? 0), wins: p.wins + (c.wins ?? 0), ...(c.add && c.day === today() ? { prog: addTally(p.prog, c.add, c.day) } : {}) }
         await update(mine(), { ...n, oil: increment(n.oil - p.oil), at: serverTimestamp() }); return { ...p, ...n }
       })
       store(waiting().slice(1))
@@ -97,3 +143,6 @@ export const sendGift = (ids: string[], g: { n: number; msg: string; item?: stri
   for (const id of ids) { w[`${id}/note/${key}`] = { n: whole(g.n), msg, at: serverTimestamp(), ...(g.item ? { item: g.item } : {}) }; if (g.n) w[`${id}/oil`] = increment(whole(g.n)); if (g.item) w[`${id}/own/${g.item}`] = true }
   return update(ref(db, 'users'), w)
 })
+export const codes = () => line(async () => { const s = await get(ref(db, 'codes')), out: GiftCode[] = []; s.forEach(c => { const v = c.val() as Partial<GiftCode>; out.push({ code: c.key!, n: whole(v.n), item: v.item, msg: v.msg, until: whole(v.until), max: whole(v.max), used: whole(v.used) }) }); return out.sort((a, b) => b.until - a.until) })
+export const setCode = (c: Omit<GiftCode, 'used'>) => line(() => update(ref(db, `codes/${c.code}`), { n: whole(c.n), until: whole(c.until), max: whole(c.max), used: 0, item: c.item ?? null, msg: clean(c.msg ?? '').slice(0, 120) || null }))
+export const dropCode = (code: string) => line(() => update(ref(db, 'codes'), { [code]: null }))
