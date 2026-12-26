@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import rules from '../database.rules.json'
 import { KEYS } from '../src/i18n/ar'
 import { setLive } from '../src/live'
-import { FREE, ITEMS, botLook, emoteOf, flagOf, itemName, lookOf, lookText, price, tidy } from '../src/shop'
+import { EARNED, FREE, ITEMS, botLook, emoteOf, flagOf, itemName, lookOf, lookText, price, tidy } from '../src/shop'
 
 describe('shop', () => {
   it('every item has a name, a price step the server knows, and a unique id', () => {
@@ -10,7 +10,7 @@ describe('shop', () => {
     for (const i of ITEMS) {
       if (!flagOf(i.id)) expect(KEYS).toContain(`i_${i.id}`)
       expect(itemName(i.id)).not.toBe(i.id)
-      if (FREE.includes(i.id)) expect(price(i.id)).toBe(0); else { expect(i.id).toMatch(/^[abcd]_[a-z0-9]{2,16}$/); expect(price(i.id)).toBeGreaterThan(0) }
+      if (FREE.includes(i.id) || EARNED.includes(i.id)) expect(price(i.id)).toBe(0); else { expect(i.id).toMatch(/^[abcd]_[a-z0-9]{2,16}$/); expect(price(i.id)).toBeGreaterThan(0) }
     }
   })
   it('the server and the game start with the same prices', () => {
