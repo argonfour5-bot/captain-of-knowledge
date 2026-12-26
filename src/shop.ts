@@ -4,20 +4,21 @@
 import { KEYS, t, type Key } from './i18n/ar'
 import { live } from './live'
 
-export const SLOTS = ['hat', 'extra', 'back', 'flag', 'sail', 'arrow', 'title', 'win'] as const
+export const SLOTS = ['hat', 'extra', 'back', 'flag', 'tower', 'sail', 'arrow', 'title', 'win'] as const
 export type Slot = (typeof SLOTS)[number]
 export type Shelf = Slot | 'emote'
-export const SHELVES: Shelf[] = ['hat', 'extra', 'back', 'flag', 'emote', 'sail', 'arrow', 'title', 'win']
+export const SHELVES: Shelf[] = ['hat', 'tower', 'emote', 'extra', 'back', 'flag', 'sail', 'arrow', 'title', 'win']
 export interface Item { id: string; shelf: Shelf }
 
 /** Flags of the countries that speak the game's three languages. More come with each new language. */
 export const FLAGS = 'LB SA AE EG JO SY IQ PS KW QA BH OM YE LY TN DZ MA SD SO DJ KM MR PT BR AO MZ CV GW ST TL US GB CA AU NZ IE ZA NG GH KE JM PH SG'.split(' ')
 const IDS: Record<Shelf, string> = {
   hat: 'a_bandana a_beanie b_straw b_party b_chef c_tricorn c_diver d_crown',
-  extra: 'a_shades a_rose b_monocle b_medal c_parrot c_cat',
+  extra: 'a_shades a_rose b_monocle b_medal c_parrot c_cat s_week',
   back: 'a_dawn a_palm b_stars b_waves c_aurora d_rays',
   flag: FLAGS.map(f => `a_f${f.toLowerCase()}`).join(' '),
   emote: 'hi laugh cry think a_love a_wow a_sleep b_angry b_cool b_clap c_king c_fire c_67 d_call',
+  tower: 'a_wood a_candy b_castle b_pharos c_ice c_rocket d_palace d_dragon',
   sail: 'a_stripes a_sun b_moon b_fish c_star d_goldsail',
   arrow: 'a_feather b_bolt b_bone c_comet d_trident',
   title: 'a_t1 a_t2 a_t3 b_t4 b_t5 b_t6 c_t7 d_t8',
@@ -26,7 +27,9 @@ const IDS: Record<Shelf, string> = {
 export const ITEMS: Item[] = SHELVES.flatMap(shelf => IDS[shelf].split(' ').map(id => ({ id, shelf })))
 const BY = new Map(ITEMS.map(i => [i.id, i]))
 export const known = (id: string) => BY.has(id)
-export const FREE = ITEMS.filter(i => !/^[abcd]_/.test(i.id)).map(i => i.id)
+export const FREE = ITEMS.filter(i => !/^[abcds]_/.test(i.id)).map(i => i.id)
+/** Won by playing, never sold. */
+export const EARNED = ITEMS.filter(i => i.id.startsWith('s_')).map(i => i.id)
 export const flagOf = (id?: string) => (id?.startsWith('a_f') && BY.get(id)?.shelf === 'flag' ? id.slice(3).toUpperCase() : undefined)
 export const price = (id: string) => { const r = live().rules; return ({ a: r.priceA, b: r.priceB, c: r.priceC, d: r.priceD } as Record<string, number>)[/^([abcd])_/.exec(id)?.[1] ?? ''] ?? 0 }
 let lands: Intl.DisplayNames | null = null
@@ -53,7 +56,7 @@ export const tidy = (s: unknown) => (typeof s === 'string' ? lookText(lookOf(s))
 export function botLook(rnd: () => number): string {
   if (!live().features.shop) return ''
   const l: Look = {}
-  for (const s of ['hat', 'extra', 'back', 'sail', 'arrow'] as const) if (rnd() < 0.35) { const all = ITEMS.filter(i => i.shelf === s); l[s] = all[Math.floor(rnd() * all.length)].id }
+  for (const s of ['hat', 'extra', 'back', 'tower', 'sail', 'arrow'] as const) if (rnd() < 0.35) { const all = ITEMS.filter(i => i.shelf === s && !EARNED.includes(i.id)); l[s] = all[Math.floor(rnd() * all.length)].id }
   return lookText(l)
 }
 /** An emote travels in the chat as "[[laugh]]". */
