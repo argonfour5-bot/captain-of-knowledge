@@ -22,7 +22,7 @@ export class Match extends Board {
     super({
       stage: 'deal', night: 0, turn: null, phase: { k: 'idle' }, moments: [], last: null,
       islands: NEXT.map((_, id) => ({ owner: homes.includes(id) ? homes.indexOf(id) : null, fog: false })),
-      players: seats.map((s, id): Player => ({ id, name: s.name, captain: s.captain, bot: s.bot, look: s.look, level: s.level, oil: cfg.startOil, bonus: 0, correct: 0, asked: 0, ms: 0, walls: cfg.walls, out: false, helpers: [], at: homes[id], home: homes[id], byCat: {} })),
+      players: seats.map((s, id): Player => ({ id, name: s.name, captain: s.captain, bot: s.bot, look: s.look, level: s.level, oil: cfg.startOil, bonus: 0, correct: 0, asked: 0, ms: 0, walls: cfg.walls, out: false, took: 0, held: 0, hit: 0, helpers: [], at: homes[id], home: homes[id], byCat: {} })),
     }, homes)
     this.agents = seats.map(s => s.agent)
     seen.forEach(id => this.used.add(id))
@@ -122,14 +122,15 @@ export class Match extends Board {
     const order = [...players].sort((a, b) => (dist(a) === dist(b) ? replies[a].ms - replies[b].ms : dist(a) - dist(b)))
     this.silent = new Set(players.filter(p => replies[p].value === null))
     this.lastReplied = replies[order[0]].value !== null
-    if (mode === 'tide') order.forEach((p, i) => { if (i === 0 && replies[p].value !== null) this.oil(p, 1) })
+    if (mode === 'tide') order.forEach((p, i) => { if (i === 0 && replies[p].value !== null) { this.oil(p, 1); this.state.players[p].hit++ } })
     this.set({ ...ph, q: { ...q, answer: full.answer, fact: full.fact }, replies, order })
     await this.pause(this.cfg.pause.reveal)
     return order
   }
 
   private async askChoice(players: number[], island: number, minDiff: number, stake: number, walls?: number) {
-    const ok = (q: Choice) => q.diff >= minDiff
+    // With an easy question bank the storm regions ask the hardest that there is.
+    const top = this.bank.mcq.reduce((n, q) => Math.max(n, q.diff), 1), ok = (q: Choice) => q.diff >= Math.min(minDiff, top)
     let full!: Choice, order: string[] = []
     const make = (): AskedChoice => { full = this.take(this.bank.mcq, ok); order = shuffle(this.rng, [full.right, ...full.wrong]); return { type: 'mcq', id: full.id, cat: full.cat, diff: full.diff, text: full.text, options: order } }
     const extra: Record<number, number> = {}
@@ -197,9 +198,9 @@ export class Match extends Board {
     if (winner === p) {
       this.oil(p, stake * 2)
       if (s.fog) this.oil(p, this.cfg.fogOil)
-      s.owner = p; s.fog = false; return this.news('taken', p, d, island, stake)
+      s.owner = p; s.fog = false; pl.took++; return this.news('taken', p, d, island, stake)
     }
-    if (winner === d) { this.oil(d, stake); this.state.players[d].bonus += this.cfg.points.held; pl.at = pl.home; return this.news('held', d, p, island, stake) }
+    if (winner === d) { this.oil(d, stake); this.state.players[d].held++; this.state.players[d].bonus += this.cfg.points.held; pl.at = pl.home; return this.news('held', d, p, island, stake) }
     this.oil(p, stake); pl.at = pl.home
     s.fog = true
     return this.news('drawn', p, d, island)
@@ -221,7 +222,7 @@ export class Match extends Board {
       const winner = await this.duel(p, d, island, 1, stake, foe.walls)
       if (winner !== p) {
         pl.at = pl.home
-        if (winner === d) { foe.bonus += this.cfg.points.held; if (!hits) this.oil(d, stake); return this.news(hits ? 'siegeHeld' : 'held', d, p, island, hits ? foe.walls : stake) }
+        if (winner === d) { foe.held++; foe.bonus += this.cfg.points.held; if (!hits) this.oil(d, stake); return this.news(hits ? 'siegeHeld' : 'held', d, p, island, hits ? foe.walls : stake) }
         if (!hits) this.oil(p, stake)
         return this.news('homeDraw', p, d, island, foe.walls)
       }
@@ -229,7 +230,7 @@ export class Match extends Board {
       foe.walls--; pl.bonus += this.cfg.points.homeHit
       if (foe.walls > 0) { await this.news('homeHit', p, d, island, foe.walls); continue }
       foe.out = true
-      for (const x of this.state.islands) if (x.owner === d) { x.owner = p; x.fog = false }
+      for (const x of this.state.islands) if (x.owner === d) { x.owner = p; x.fog = false; pl.took++ }
       return this.news('conquered', p, d, island)
     }
   }

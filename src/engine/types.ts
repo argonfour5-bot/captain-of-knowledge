@@ -20,7 +20,9 @@ export interface Player {
   level?: number
   oil: number; bonus: number; correct: number; asked: number; ms: number
   /** Standing parts of the home lighthouse, and whether it has fallen: then the player only watches. */
-  walls: number; out: boolean; helpers: Helper[]; at: number; home: number
+  walls: number; out: boolean;
+  /** For the daily tasks: regions taken in the war, defences won, and closest arrows. */
+  took: number; held: number; hit: number; helpers: Helper[]; at: number; home: number
   byCat: Partial<Record<Category, [right: number, total: number]>>
 }
 export interface IslandState { owner: number | null; fog: boolean }
