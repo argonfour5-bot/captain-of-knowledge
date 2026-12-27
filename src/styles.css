@@ -205,3 +205,4 @@ dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}dl div{background
 .quick4 .q-goal{background:#7A3FC4}
 @media(max-width:360px){.quick4 span{width:48px;height:48px}.quick4 b{font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){.take{animation:none!important}}
+.chips .base{background:var(--gold);color:var(--ink);font-weight:700}
