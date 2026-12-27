@@ -4,6 +4,7 @@ import type { Link } from '../src/net/link'
 import { seeded } from '../src/engine/rng'
 import { BANK } from '../src/questions/ar'
 import type { Clock } from '../src/engine/types'
+import { setLive } from '../src/live'
 
 // Time runs 400 times faster, and messages are copied as JSON, as on a real line.
 const fast: Clock = { now: () => performance.now() * 400, sleep: ms => new Promise(r => setTimeout(r, ms / 400)) }
@@ -50,11 +51,18 @@ describe('friends room', () => {
     const late = new GuestRoom({ name: 'L', captain: 3 }, key(9), w.dial, fast, () => {}, 20); await new Promise(r => setTimeout(r, 20)); expect(late.status).toBe('started')
     expect(await end).toBe(true); t.forEach(clearInterval); b.close(); h.close()
   }, 60000)
-  it('ignores bad messages and refuses a fifth player', async () => {
+  it('ignores bad messages and refuses a friend when the room is full', async () => {
     const h = host(); let link!: Link; const a: Link = { send: () => {}, close: () => {}, onData: () => {}, onClose: () => {} }; h.accept(a); link = a
     for (const x of [null, 5, 'x', {}, { t: 'act', n: 1, v: 1 }, { t: 'hello' }, { t: 'hello', v: 3, key: 'short' }, { t: 'say', text: 'x' }]) link.onData(x)
     expect(h.seats.length).toBe(1); expect(h.lines.length).toBe(0)
-    const w = wire(h), g = [1, 2, 3, 4].map(n => new GuestRoom({ name: 'x'.repeat(50), captain: 99 }, key(n), w.dial, fast, () => {}, 5)); await new Promise(r => setTimeout(r, 40))
-    expect(h.seats.length).toBe(4); expect(h.seats.every(s => s.name.length <= 14)).toBe(true); expect(g.filter(x => x.status === 'full').length).toBe(1); h.close(); g.forEach(x => x.close())
+    const w = wire(h), g = [1, 2, 3, 4, 5, 6].map(n => new GuestRoom({ name: 'x'.repeat(50), captain: 99 }, key(n), w.dial, fast, () => {}, 5)); await new Promise(r => setTimeout(r, 40))
+    expect(h.seats.length).toBe(6); expect(new Set(h.seats.map(s => s.captain)).size).toBe(6); expect(h.seats.every(s => s.name.length <= 14)).toBe(true); expect(g.filter(x => x.status === 'full').length).toBe(1); h.close(); g.forEach(x => x.close())
+  })
+  it('follows the owner: two seats at the least, eight at the most', async () => {
+    for (const [max, seats] of [[2, 2], [8, 8], [99, 8]]) {
+      setLive({ rules: { maxPlayers: max } }); const h = host(), w = wire(h), g = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => new GuestRoom({ name: `${n}`, captain: 0 }, key(n), w.dial, fast, () => {}, 5)); await new Promise(r => setTimeout(r, 40))
+      expect(h.seats.length).toBe(seats); expect(new Set(h.seats.map(s => s.captain)).size).toBe(seats); h.setSize(20); expect(h.size).toBe(seats); h.close(); g.forEach(x => x.close())
+    }
+    setLive({})
   })
 })
