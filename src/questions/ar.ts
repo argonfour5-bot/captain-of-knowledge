@@ -2,6 +2,7 @@ import type { Bank, Category } from '../engine/types'
 import { MORE } from './ar2'
 import { EASY } from './ar4'
 import { NEWEST } from './ar3'
+import { LADDER } from './ar5'
 
 // DRAFT question bank, written for this game. Every line needs a human check before the public launch.
 // Choice:   [difficulty, question, right, wrong, wrong, wrong, fact]
@@ -247,3 +248,4 @@ add(DATA, 'm', 'e')
 add(MORE, 'n', 'f')
 add(NEWEST, 'o', 'g')
 add(EASY, 'p', 'h')
+add(LADDER, 'q', 'i')
