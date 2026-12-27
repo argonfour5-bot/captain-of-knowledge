@@ -1,6 +1,8 @@
 // Daily gifts and daily tasks: what they are and what they give. Screens and the account read the same rules here.
 import { live } from './live'
-import type { Key } from './i18n/ar'
+import { ar, type Key } from './i18n/ar'
+import { COUNTS, threeOf, type Task, type Tally } from './tasks'
+export type { Tally } from './tasks'
 
 /** Today's number, by the player's own clock. */
 export const today = (at = Date.now()) => Math.floor((at - new Date(at).getTimezoneOffset() * 60000) / 86400000)
@@ -14,22 +16,8 @@ export function streak(p: { gift?: number; day?: number }, at = Date.now()) {
   return { ready: live().rules.daily > 0 && (!p.gift || at - p.gift > GAP), next: had >= 7 ? 1 : had + 1, had: had >= 7 && !!p.gift && at - p.gift > GAP ? 0 : had }
 }
 
-/** What a match adds to the day. The order is the order in the saved line "day:1,0,7,...". */
-export const COUNTS = ['games', 'wins', 'right', 'took', 'held', 'hit', 'rooms'] as const
-export type Count = (typeof COUNTS)[number]
-export type Tally = Partial<Record<Count, number>>
-export interface Task { k: Count; n: number }
-const POOL: Task[][] = [
-  [{ k: 'games', n: 2 }, { k: 'games', n: 3 }, { k: 'right', n: 5 }],
-  [{ k: 'right', n: 8 }, { k: 'took', n: 3 }, { k: 'hit', n: 3 }, { k: 'took', n: 4 }],
-  [{ k: 'wins', n: 1 }, { k: 'held', n: 2 }, { k: 'hit', n: 5 }, { k: 'wins', n: 2 }],
-]
-/** Three tasks a day, the same for every player, never two of one kind. */
-export function tasksOf(day: number): Task[] {
-  const out: Task[] = []
-  POOL.forEach((list, i) => { for (let j = 0; j < list.length; j++) { const x = list[(day * (i + 1) + j) % list.length]; if (!out.some(o => o.k === x.k)) { out.push(x); return } } })
-  return out
-}
+/** Three tasks a day, the same for every player. */
+export const tasksOf = (day: number) => threeOf(day, live().tasks)
 export function dayTally(prog: string | undefined, day: number): Required<Tally> {
   const [d, rest] = (prog ?? '').split(':'), v = +d === day ? (rest ?? '').split(',').map(Number) : []
   return Object.fromEntries(COUNTS.map((c, i) => [c, Number.isFinite(v[i]) ? Math.max(0, v[i]) : 0])) as Required<Tally>
@@ -42,7 +30,8 @@ export function taskState(p: { prog?: string; task?: number[] }, day = today()) 
   const all = list.every(x => x.done), slots = [...list.map((x, i) => (x.done && !x.got ? i : -1)), all && (p.task?.[3] ?? 0) < day ? 3 : -1].filter(i => i >= 0)
   return { list, all, allGot: (p.task?.[3] ?? 0) >= day, slots, done: list.filter(x => x.done).length }
 }
-export const taskText = (k: Count) => `q_${k}` as Key
+/** One or two of a thing may have their own sentence. Points are kept in hundreds. */
+export const taskText = (x: Task): [Key, { n: string }] => [(`q${x.n}_${x.k}` in ar ? `q${x.n}_${x.k}` : `q_${x.k}`) as Key, { n: (x.k === 'pts' ? x.n * 100 : x.n).toLocaleString('en') }]
 
 /** Codes and invitations arrive in the link: #G-CODE is a gift, #I-CODE a friend's invitation. */
 export const cleanGift = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16)
