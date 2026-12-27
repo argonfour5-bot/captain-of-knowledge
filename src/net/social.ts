@@ -25,7 +25,7 @@ export const today = () => Math.floor(Date.now() / 86400000)
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0)
 const obj = (v: unknown) => (typeof v === 'object' && v ? (v as Record<string, Record<string, unknown>>) : {})
 const me = () => { const u = account().currentUser; if (!u || u.isAnonymous) throw new Error('signed out'); return u.uid }
-const card = (id: string, v: Record<string, unknown>): Card => ({ id, user: cleanUser(String(v.user ?? '')), name: clean(String(v.name ?? '')).slice(0, 14), captain: num(v.captain) % 4, look: tidy(v.look), cc: /^[A-Z]{2}$/.test(String(v.cc)) ? String(v.cc) : '', xp: num(v.xp), sum: num(v.sum), best: num(v.best), bestw: num(v.bestw), world: num(v.world), run: num(v.run), runTop: num(v.runTop), days: num(v.days), at: num(v.at), on: v.on === 'play' ? 'play' : 'home' })
+const card = (id: string, v: Record<string, unknown>): Card => ({ id, user: cleanUser(String(v.user ?? '')), name: clean(String(v.name ?? '')).slice(0, 14), captain: num(v.captain) % 8, look: tidy(v.look), cc: /^[A-Z]{2}$/.test(String(v.cc)) ? String(v.cc) : '', xp: num(v.xp), sum: num(v.sum), best: num(v.best), bestw: num(v.bestw), world: num(v.world), run: num(v.run), runTop: num(v.runTop), days: num(v.days), at: num(v.at), on: v.on === 'play' ? 'play' : 'home' })
 const pair = (id: string) => { const u = me(); return u < id ? [u, id] : [id, u] }
 
 /** Takes a user name for ever, and the country. The server gives each name to one account only. */

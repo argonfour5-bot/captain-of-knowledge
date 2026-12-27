@@ -1,3 +1,4 @@
+import { MOST } from '../engine/map'
 import { Board } from '../engine/board'
 import { bot } from '../engine/bots'
 import { CONFIG } from '../engine/config'
@@ -12,7 +13,7 @@ import type { Link } from './link'
 import { botLook, emoteOf, tidy } from '../shop'
 import { safePic } from '../ui/pic'
 
-export const VERSION = 7
+export const VERSION = 8
 export interface Who { name: string; captain: number; look?: string; level?: number; pic?: string }
 export interface SeatInfo extends Who { on: boolean; bet?: boolean }
 /** Oil the players put on this match: the best of these seats takes all of it. */
@@ -49,6 +50,7 @@ class Remote implements Agent {
 }
 interface Friend extends Who { key: string; link: Link | null; seat: Remote; bet: boolean; said: number; budget: number; since: number }
 
+const ALL = Array.from({ length: MOST }, (_, i) => i)
 /** Runs the room on the phone that opened it. */
 export class HostRoom {
   readonly me = 0
@@ -86,7 +88,7 @@ export class HostRoom {
   get playing() { return !!this.board && this.board.state.phase.k !== 'end' }
   get req() { return this.human.req }
   get waiting() { return this.ready.has(0) }
-  setSize(n: number) { this.size = Math.max(2, Math.min(4, n), this.friends.length + 1); this.lobby() }
+  setSize(n: number) { this.size = Math.max(2, Math.min(live().rules.maxPlayers, n), this.friends.length + 1); this.lobby() }
 
   accept(link: Link) {
     let f: Friend | null = null
@@ -112,9 +114,9 @@ export class HostRoom {
     const back = this.friends.find(f => f.key === h.key)
     if (back) { const old = back.link; back.link = back.seat.link = link; link.send({ t: 'pics', pics: this.pics } satisfies ToGuest); if (old && old !== link) old.close(); this.lobby(); this.tell(back); link.send({ t: 'chat', lines: this.lines } satisfies ToGuest); return back }
     if (this.playing) return refuse('started')
-    if (this.friends.length >= 3) return refuse('full')
+    if (this.friends.length >= live().rules.maxPlayers - 1) return refuse('full')
     const used = this.seats.map(s => s.captain), names = this.seats.map(s => s.name)
-    const want = int(h.captain, 0, 3) ? h.captain : 0, captain = used.includes(want) ? [0, 1, 2, 3].find(c => !used.includes(c))! : want
+    const want = int(h.captain, 0, MOST - 1) ? h.captain : 0, captain = used.includes(want) ? ALL.find(c => !used.includes(c))! : want
     let name = clean(typeof h.name === 'string' ? h.name : '').slice(0, 14) || `#${this.friends.length + 2}`
     if (names.includes(name)) name = `${name.slice(0, 12)} ${this.friends.length + 2}`
     const seat = new Remote(bot('medium', this.rng, this.clock), () => this.sync()); seat.link = link
@@ -128,7 +130,7 @@ export class HostRoom {
     applyRules(); this.rules = live().rules; this.board?.stop(); this.friends = this.friends.filter(f => f.link); this.ready.clear(); this.no++
     const seats = this.seats.map((s, i) => (s.bet ? i : -1)).filter(i => i >= 0); this.pot = this.stake > 0 && seats.length > 1 ? { stake: this.stake, seats } : null
     this.bet = false; this.friends.forEach(f => { f.bet = false })
-    const taken = this.seats.map(s => s.captain), spare = [0, 1, 2, 3].filter(c => !taken.includes(c)).slice(0, Math.max(0, this.size - taken.length))
+    const taken = this.seats.map(s => s.captain), spare = ALL.filter(c => !taken.includes(c)).slice(0, Math.max(0, this.size - taken.length))
     const m: Match = new Match([{ ...this.who, bot: false, agent: this.human }, ...this.friends.map(f => ({ name: f.name, captain: f.captain, look: f.look, level: f.level, bot: false, agent: f.seat })), ...spare.map(c => ({ name: names[c], captain: c, look: botLook(this.rng), bot: true, agent: bot(this.level, this.rng, this.clock) }))],
       this.bank(), this.rng, this.clock, () => { if (this.board === m) this.sync() }, CONFIG, seen)
     this.board = m; this.lobby()
