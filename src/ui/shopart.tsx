@@ -69,7 +69,7 @@ const OWN: Part[][] = [
   [['M2-19C14-13 14-2 13 2H2Z', W]], [['M-12-15H12L9 1H-9Z', W], ['M-11-9H11', null, 'C', 3]],
   [['M2-19L14 2H2Z', W], ['M-2-14L-11 2H-2Z', 'C']], [['M0-20C15-17 15 0 0 2C5-6 5-13 0-20Z', W], ['M0-20C-10-14-10-2 0 2', 'C']],
 ]
-export const shipParts = (c: number, sail?: string, flag?: boolean): Part[] => [[flag ? 'M0 5V-31' : 'M0 5V-20', null, '#3C2A1C', 2], ...(SAILS[sail ?? ''] ?? OWN[c]), ['M-16 3H16C15 10 10 12 6 12H-7C-12 12-15 8-16 3Z', 'C', '#071A21', 1.5], ['M-13 7H13', null, 'D', 1.8]]
+export const shipParts = (c: number, sail?: string, flag?: boolean): Part[] => [[flag ? 'M0 5V-31' : 'M0 5V-20', null, '#3C2A1C', 2], ...(SAILS[sail ?? ''] ?? OWN[c % OWN.length]), ['M-16 3H16C15 10 10 12 6 12H-7C-12 12-15 8-16 3Z', 'C', '#071A21', 1.5], ['M-13 7H13', null, 'D', 1.8]]
 
 /** The arrow points left with its tip at 0,0. The head keeps the captain's colour, so everybody knows whose it is. */
 export function ArrowTail({ id, c, deep }: { id?: string; c: string; deep: string }) {

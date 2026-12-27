@@ -3,9 +3,12 @@ import { flagOf, lookOf } from '../shop'
 import { Pics } from './pic'
 import { towerParts } from './towers'
 import { Back, Extra, Hat, flagUri, shipParts, type Part } from './shopart'
-export const COLORS = ['#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF']
-export const DEEP = ['#8A5A12', '#8E2A20', '#146B52', '#4B3A9E']
+export const COLORS = ['#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF', '#4AA8FF', '#FF86CF', '#B5D93A', '#DDE6EA']
+export const DEEP = ['#8A5A12', '#8E2A20', '#146B52', '#4B3A9E', '#174F8C', '#8E2A6C', '#53690F', '#53626B']
 
+/** Signs of the captains after the first four: star, hexagon, plus, drop. The map and the screens draw the same path. */
+const ring = (n: number, r: number, inner = r) => `M${Array.from({ length: inner === r ? n : n * 2 }, (_, i, k = inner === r ? n : n * 2) => { const q = inner !== r && i % 2 ? inner : r, a = (i / k) * 2 * Math.PI - Math.PI / 2; return `${(q * Math.cos(a)).toFixed(2)} ${(q * Math.sin(a)).toFixed(2)}` }).join('L')}Z`
+export const signOf = (c: number, r: number) => { const w = r * 0.42, l = r * 1.1; return c === 4 ? ring(5, r * 1.3, r * 0.6) : c === 5 ? ring(6, r * 1.12) : c === 6 ? `M${-w} ${-l}H${w}V${-w}H${l}V${w}H${w}V${l}H${-w}V${w}H${-l}V${-w}H${-w}Z` : `M0 ${-r * 1.35}Q${r * 1.25} ${r * 0.1} ${r * 0.75} ${r * 0.75}Q0 ${r * 1.35} ${-r * 0.75} ${r * 0.75}Q${-r * 1.25} ${r * 0.1} 0 ${-r * 1.35}Z` }
 /** Each captain also has a shape, so colour is never the only sign. */
 export function Mark({ c, s = 14, x = 0, y = 0 }: { c: number; s?: number; x?: number; y?: number }) {
   const h = s / 2, p = { fill: COLORS[c], stroke: '#071A21', strokeWidth: 1.6 }
@@ -13,12 +16,13 @@ export function Mark({ c, s = 14, x = 0, y = 0 }: { c: number; s?: number; x?: n
     {c === 0 && <circle r={h} {...p} />}
     {c === 1 && <path d={`M0 ${-h * 1.1}L${h * 1.1} ${h * 0.9}H${-h * 1.1}Z`} strokeLinejoin="round" {...p} />}
     {c === 2 && <rect x={-h * 0.9} y={-h * 0.9} width={s * 0.9} height={s * 0.9} rx="1.5" {...p} />}
+    {c > 3 && <path d={signOf(c, h)} strokeLinejoin="round" {...p} />}
     {c === 3 && <path d={`M0 ${-h * 1.2}L${h * 1.1} 0L0 ${h * 1.2}L${-h * 1.1} 0Z`} strokeLinejoin="round" {...p} />}
   </g>
 }
 export const Badge = ({ c }: { c: number }) => <svg className="mark" viewBox="-10 -10 20 20" aria-hidden="true"><Mark c={c} s={14} /></svg>
 
-const SKIN = ['#E9B48C', '#C98A5E', '#F0C6A0', '#A9714A']
+const SKIN = ['#E9B48C', '#C98A5E', '#F0C6A0', '#A9714A', '#EDBE98', '#8D5A3B', '#D9A074', '#F3CDAA']
 function Cap({ c }: { c: number }) {
   return <g>
     <path d="M22 34C20 18 34 12 50 12S80 18 78 34C70 40 30 40 22 34Z" fill="#F4F1E6" />
@@ -37,22 +41,30 @@ export function Captain({ c, look }: { c: number; look?: string }) {
     {l.back ? <Back id={l.back} /> : <circle cx="50" cy="46" r="38" fill={COLORS[c]} opacity=".22" />}
     {c === 0 && <path d="M20 58C16 28 34 20 50 20S84 28 80 58C82 78 74 92 68 96H32C26 92 18 78 20 58Z" fill="#17505E" />}
     {c === 2 && <g fill="#3A2018"><circle cx="24" cy="54" r="12" /><circle cx="76" cy="54" r="12" /><circle cx="21" cy="68" r="11" /><circle cx="79" cy="68" r="11" /><circle cx="29" cy="42" r="11" /><circle cx="71" cy="42" r="11" /></g>}
+    {c === 4 && <path d="M22 60C16 26 36 20 50 20S84 26 78 60C80 76 88 84 90 96C80 98 74 92 72 84H28C26 92 20 98 10 96C12 84 20 76 22 60Z" fill="#5B2E1A" />}
+    {c === 6 && <path d="M20 58C16 28 34 20 50 20S84 28 80 58C82 78 74 92 68 96H32C26 92 18 78 20 58Z" fill="#7A3FC4" />}
     <path d="M12 104C14 84 32 80 50 80S86 84 88 104Z" fill="#0B2F3A" />
     <path d="M38 80L50 92L62 80L58 76H42Z" fill={COLORS[c]} />
     <rect x="42" y="68" width="16" height="15" rx="6" fill={SKIN[c]} />
     <path d="M28 48C28 34 72 34 72 48V58C72 72 62 79 50 79S28 72 28 58Z" fill={SKIN[c]} />
     {c === 1 && <path d="M28 54C31 60 38 62 50 62S69 60 72 54V62C72 78 62 88 50 88S28 78 28 62Z" fill="#2B2320" />}
+    {c === 5 && <path d="M27 52C24 40 28 36 33 36L32 54ZM73 52C76 40 72 36 67 36L68 54Z" fill="#17110E" />}
+    {c === 7 && <><path d="M28 54C31 60 38 62 50 62S69 60 72 54V62C74 84 60 94 50 96C40 94 26 84 28 62Z" fill="#E9EEF0" /><path d="M27 52C24 42 28 38 33 38L32 54ZM73 52C76 42 72 38 67 38L68 54Z" fill="#E9EEF0" /></>}
     {c === 3 && <path d="M27 50C26 42 30 38 34 38L32 54ZM73 50C74 42 70 38 66 38L68 54Z" fill="#1D1715" />}
     <g fill="#1B1412"><circle cx="41" cy="57" r="3" /><circle cx="59" cy="57" r="3" /></g>
     <g fill="none" stroke="#1B1412" strokeWidth="2.2" strokeLinecap="round"><path d="M36 50q5-3 9 0M55 50q5-3 9 0" />{c !== 1 && <path d="M43 68q7 6 14 0" />}</g>
+    {c === 5 && <path d="M38 66Q44 60 50 64Q56 60 62 66Q56 69 50 66.500Q44 69 38 66Z" fill="#17110E" />}
+    {c === 4 && <g fill="none" stroke="#1B1412" strokeWidth="1.800" strokeLinecap="round"><path d="M36 55l-4-2M64 55l4-2" /></g>}
+    {c === 7 && <g stroke="#17110E" strokeWidth="2.200"><path d="M29 46L73 60" /><path d="M52 51Q60 48 66 53Q66 63 59 64Q52 62 52 51Z" fill="#17110E" /></g>}
     {c === 1 && <path d="M43 69q7 5 14 0" fill="none" stroke="#F4D9C4" strokeWidth="2.4" strokeLinecap="round" />}
     {c === 3 && <g fill="none" stroke="#F4F1E6" strokeWidth="2.2"><circle cx="41" cy="57" r="7.5" /><circle cx="59" cy="57" r="7.5" /><path d="M48.500 57h3" /></g>}
     {c === 0 && <path d="M26 50C28 72 34 82 50 84C66 82 72 72 74 50L80 62C80 86 64 94 50 94S20 86 20 62Z" fill="#1E6374" />}
+    {c === 6 && <path d="M26 50C28 72 34 82 50 84C66 82 72 72 74 50L80 62C80 86 64 94 50 94S20 86 20 62Z" fill="#9A5FE0" />}
     {l.hat ? <Hat id={l.hat} /> : <Cap c={c} />}{l.extra && <Extra id={l.extra} />}
     {flag}
   </svg>
 }
-/** Four different little ships, one for each captain, with the sail and flag from the shop. */
+/** A little ship for each captain, with the sail and flag from the shop. */
 const tone = (v: string | null | undefined, c: number) => (v === 'C' ? COLORS[c] : v === 'D' ? DEEP[c] : v ?? undefined)
 export function Ship({ c, look }: { c: number; look?: string }) {
   const l = lookOf(look), f = flagOf(l.flag)

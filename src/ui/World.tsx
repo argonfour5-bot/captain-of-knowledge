@@ -6,7 +6,7 @@ import { NEXT, ISLANDS, ROUTES } from '../engine/map'
 import type { Board } from '../engine/board'
 import { CONFIG } from '../engine/config'
 import { ar, t } from '../i18n/ar'
-import { COLORS, DEEP, Icon } from './art'
+import { COLORS, DEEP, Icon, signOf } from './art'
 import { flagOf, lookOf } from '../shop'
 import { flagPic, shipParts } from './shopart'
 import { towerParts } from './towers'
@@ -33,6 +33,7 @@ function tower(c: CanvasRenderingContext2D, x: number, y: number, k: number, s: 
   c.restore()
 }
 function mark(c: CanvasRenderingContext2D, s: number, x: number, y: number, r: number) {
+  if (s > 3) { c.save(); c.translate(x, y); const p = shape(signOf(s, r)); c.fillStyle = COLORS[s]; c.fill(p); c.lineWidth = 1.6; c.strokeStyle = '#071A21'; c.stroke(p); c.restore(); return }
   c.beginPath()
   if (s === 0) c.arc(x, y, r, 0, 7); else if (s === 1) { c.moveTo(x, y - r * 1.1); c.lineTo(x + r * 1.1, y + r * 0.9); c.lineTo(x - r * 1.1, y + r * 0.9) } else if (s === 2) c.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8); else { c.moveTo(x, y - r * 1.2); c.lineTo(x + r * 1.1, y); c.lineTo(x, y + r * 1.2); c.lineTo(x - r * 1.1, y) }
   c.closePath(); c.fillStyle = COLORS[s]; c.fill(); c.lineWidth = 1.6; c.strokeStyle = '#071A21'; c.stroke()

@@ -9,7 +9,7 @@ import { gameUrl } from './native'
 import { Title } from './Account'
 import { Hardness, Topics } from './Topics'
 import { Pics } from './pic'
-import { skipped, type Hard } from '../live'
+import { live, skipped, type Hard } from '../live'
 import { Lv } from './Level'
 
 export interface TableBet { stake: number; oil: number; on: boolean; join: (v: boolean) => void; set?: (n: number) => void }
@@ -39,7 +39,7 @@ export function HostLobby({ table, off, setOff, hard, setHard, room, code, go, b
     <section className="share"><small>{t('codeLabel')}</small><output dir="ltr">{code}</output><div className="two"><a className="big" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">{t('whatsapp')}</a><button className="ghost" onClick={() => { navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {}) }}>{t(copied ? 'copied' : 'copy')}</button></div></section>
     {pals}
     <Pics.Provider value={room.pics}><Seats seats={room.seats} size={room.size} me={0} /></Pics.Provider>
-    <fieldset className="seg"><legend>{t('howMany')}</legend>{[2, 3, 4].map(k => <label key={k}><input type="radio" name="size" checked={room.size === k} disabled={k < n} onChange={() => room.setSize(k)} /><span>{k}</span></label>)}</fieldset>
+    <fieldset className="seg"><legend>{t('howMany')}</legend>{Array.from({ length: live().rules.maxPlayers - 1 }, (_, i) => i + 2).map(k => <label key={k}><input type="radio" name="size" checked={room.size === k} disabled={k < n} onChange={() => room.setSize(k)} /><span>{k}</span></label>)}</fieldset>
     <Hardness value={hard} set={setHard} />
     <Topics off={off} set={setOff} />
     {table && <BetBox {...table} />}

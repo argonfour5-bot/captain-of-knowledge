@@ -120,8 +120,8 @@ export function App() {
   }, [save.signed, tick])
   /** Every finished match ends here: rank, wins and oil. */
   const finish = (m: Board, my: number, seen: string[] | undefined, won: number) => {
-    const r = live().rules, place = m.ranking().indexOf(my), pl = m.state.players[my], oil = pl.oil + [r.place1, r.place2, r.place3, r.place4][place] + won
-    const c: Change = { oil: Math.min(400, oil), xp: [40, 20, 10, 5][place] + pl.correct * 2, games: 1, wins: place === 0 ? 1 : 0, add: { games: 1, wins: place === 0 ? 1 : 0, right: pl.correct, took: pl.took, held: pl.held, hit: pl.hit, rooms: room.current ? 1 : 0 } satisfies Tally }
+    const r = live().rules, place = m.ranking().indexOf(my), pl = m.state.players[my], oil = pl.oil + [r.place1, r.place2, r.place3, r.place4][Math.min(place, 3)] + won
+    const c: Change = { oil: Math.min(400, oil), xp: [40, 20, 10, 5][Math.min(place, 3)] + pl.correct * 2, games: 1, wins: place === 0 ? 1 : 0, add: { games: 1, wins: place === 0 ? 1 : 0, right: pl.correct, took: pl.took, held: pl.held, hit: pl.hit, rooms: room.current ? 1 : 0 } satisfies Tally }
     // The long goals. The whole world counts only against two rivals or more, and "hard" only against the computer.
     const N = m.state.players.length, world = N > 2 && m.owned(my).length === m.state.islands.length ? 1 : 0, hard = !room.current && save.level === 'hard'
     c.sum = Math.min(MAX_SUM, m.score(my)); c.life = { right: pl.correct, took: pl.took, held: pl.held, hit: pl.hit, rooms: c.add!.rooms, broke: pl.broke ?? 0, world, flaw: c.wins && pl.asked >= 5 && pl.correct === pl.asked ? 1 : 0, hardw: hard ? c.wins : 0, titan: hard ? world : 0 }
@@ -142,7 +142,7 @@ export function App() {
     setError(null); setGain(null); setClimb(null)
     wake(); play('bell'); game.current?.m.stop(); applyRules()
     const h = new Human(draw), rng = seeded(crypto.getRandomValues(new Uint32Array(1))[0])
-    const others = [0, 1, 2, 3].filter(c => c !== save.captain).slice(0, save.rivals)
+    const others = ar.captains.map((_, c) => c).filter(c => c !== save.captain).slice(0, Math.min(save.rivals, live().rules.maxPlayers - 1))
     const name = save.name.trim().slice(0, 14) || t('yourName')
     const m = new Match([{ name, captain: save.captain, look: save.look, level: save.signed ? levelOf(save.xp).level : undefined, bot: false, agent: h }, ...others.map(c => ({ name: ar.captains[c], captain: c, look: botLook(rng), bot: true, agent: bot(save.level, rng, clock) }))], bank(skipped(save.off), save.hard), rng, clock, () => { if (game.current?.m === m) draw() }, CONFIG, save.seen)
     game.current = { m, h }; setAsk(false); draw()
@@ -306,12 +306,10 @@ function Home({ social, win, quick, setQuick, shop, me, busy, error, bet, setBet
       {social && social.box.presents.length > 0 && <button className="gift" onClick={social.unwrap}>{t('giftOpen')}</button>}
       {social && <div className="home2"><button onClick={() => social.open('pals')}><Icon d="M9 11a4 4 0 100-8 4 4 0 000 8ZM2 20c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 010 7M18 14.500c2.500.700 4 2.500 4 5.500" /><span>{t('people')}<small>{t('peopleLine')}</small></span>{waits > 0 && <i className="count green">{Math.min(99, waits)}</i>}</button><button className="tp" onClick={() => social.open('top')}><Icon d="M4 20V11h5v9M9.500 20V4h5v16M15 20v-7h5v7M2 20h20" /><span>{t('tops')}<small>{t('topsLine')}</small></span></button></div>}
       {shop && <button className="shopbtn" onClick={shop}><Icon d="M4 9h16l-1.500 11h-13ZM8 9V7a4 4 0 018 0v2" />{t('shop')}<small>{t('shopLine')}</small></button>}
-      <details className="topics match"><summary><Icon d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" />{t('options')}<b>{t('roomHard', { n: t(`hq_${save.hard}`) })} · {t('vs', { n: save.rivals })}</b></summary><div className="opt">
+      <details className="topics match"><summary><Icon d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" />{t('options')}<b>{t('roomHard', { n: t(`hq_${save.hard}`) })} · {t('vs', { n: Math.min(save.rivals, set.rules.maxPlayers - 1) })}</b></summary><div className="opt">
       <Hardness value={save.hard} set={hard => put({ hard })} />
-      <div className="row">
-        <fieldset className="seg"><legend>{t('rivals')}</legend>{[1, 2, 3].map(n => <label key={n}><input type="radio" name="riv" checked={save.rivals === n} onChange={() => put({ rivals: n })} /><span>{n}</span></label>)}</fieldset>
-        <fieldset className="seg"><legend>{t('level')}</legend>{(['easy', 'medium', 'hard'] as Level[]).map(l => <label key={l}><input type="radio" name="lev" checked={save.level === l} onChange={() => put({ level: l })} /><span>{t(l)}</span></label>)}</fieldset>
-      </div>
+      <fieldset className="seg"><legend>{t('rivals')}</legend>{Array.from({ length: set.rules.maxPlayers - 1 }, (_, i) => i + 1).map(n => <label key={n}><input type="radio" name="riv" checked={Math.min(save.rivals, set.rules.maxPlayers - 1) === n} onChange={() => put({ rivals: n })} /><span>{n}</span></label>)}</fieldset>
+      <fieldset className="seg"><legend>{t('level')}</legend>{(['easy', 'medium', 'hard'] as Level[]).map(l => <label key={l}><input type="radio" name="lev" checked={save.level === l} onChange={() => put({ level: l })} /><span>{t(l)}</span></label>)}</fieldset>
       <Topics off={save.off ?? []} set={off => put({ off })} />
       {me && set.features.bets && <Stake name="solo" value={bet} oil={me.oil} set={setBet} />}{bet > 0 && <p className="tip">{t('betSolo', { n: bet, m: bet + Math.round(bet * ({ easy: set.rules.betEasy, medium: set.rules.betMedium, hard: set.rules.betHard }[save.level]) / 100) })}</p>}
       </div></details>
@@ -392,7 +390,7 @@ function Table({ refill, tips, faces, lay, m, req, me, skip, waiting, room, leav
       <span className="pair"><button className="icon" aria-label={t('chat')} hidden={!set.features.chat} aria-expanded={talk} onClick={() => setTalk(!talk)}><Icon d="M4 5h16v11H10l-5 4v-4H4ZM8 9h8M8 12h5" />{unread && <i className="dot" />}</button>
       <button className="icon" aria-label={t(muted ? 'unmute' : 'mute')} onClick={mute}><Icon d={muted ? 'M4 9v6h4l5 4V5L8 9ZM17 9l5 6M22 9l-5 6' : 'M4 9v6h4l5 4V5L8 9ZM17 8q3 4 0 8M20 5q5 7 0 14'} /></button></span>
     </div>
-    <div ref={bar} dir={lay.land ? undefined : 'ltr'} className={`crewbar${P.length > 3 ? " four" : ""}`} style={lay.land ? undefined : { gridTemplateColumns: `repeat(${P.length},minmax(0,1fr))` }}>{rank.map(i => P[i]).map(p => <div key={p.id} data-seat={p.id} dir="rtl" title={p.out ? t('fallen') : undefined} className={`seat${s.turn === p.id ? ' turn' : ''}${p.out ? ' out' : ''}`} style={{ '--c': COLORS[p.captain] } as React.CSSProperties}>
+    <div ref={bar} dir={lay.land ? undefined : 'ltr'} className={`crewbar${P.length > 3 ? ' four' : ''}${P.length > 4 ? ' many' : ''}`} style={lay.land ? undefined : { gridTemplateColumns: `repeat(${P.length > 4 ? Math.ceil(P.length / 2) : P.length},minmax(0,1fr))` }}>{rank.map(i => P[i]).map(p => <div key={p.id} data-seat={p.id} dir="rtl" title={p.out ? t('fallen') : undefined} className={`seat${s.turn === p.id ? ' turn' : ''}${p.out ? ' out' : ''}`} style={{ '--c': COLORS[p.captain] } as React.CSSProperties}>
       <Captain c={p.captain} look={p.look} /><Lv n={p.level} /><div><b><Badge c={p.captain} /><span>{p.name}</span></b><p><Score n={m.score(p.id)} mine={p.id === me} /><span className="oil" aria-label={`${t('oil')} ${p.oil}`}><Drop />{p.oil}</span></p></div>
       {bubble?.from === p.id && !talk && (emoteOf(bubble.text) ? <span className={`bubble face ${emoteOf(bubble.text)}`}><Emote id={emoteOf(bubble.text)!} /></span> : <span className="bubble" dir="auto">{bubble.text}</span>)}
     </div>)}</div>
