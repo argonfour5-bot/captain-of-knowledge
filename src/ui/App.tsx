@@ -346,7 +346,7 @@ function Table({ tips, faces, lay, m, req, me, skip, waiting, room, leave, muted
   const choose = (id: number) => { if (req?.k === 'claim') { play('claim'); buzz(15); req.done(id) } else { play('tap'); setSel(id) } }
   const vars = (e: { player: number; other: number | null; island: number | null; amount?: number }) => ({ p: P[e.player].name, o: e.other === null ? '' : P[e.other].name, i: e.island === null ? '' : ar.islands[e.island], n: e.amount ?? 0, h: CONFIG.points.held, x: CONFIG.points.homeHit })
   const note = sel === null ? '' : t(m.kind(sel), { n: m.lights(sel) }) + (m.kind(sel) === 'home' ? `. ${t('wallsLeft', { n: P[s.islands[sel].owner!].walls, m: CONFIG.walls })}` : '') + (s.islands[sel].fog ? `. ${t('fogged')}` : '')
-  const chips = <div className="chips">{options.map(o => <button key={o} onClick={() => choose(o)}>{ar.islands[o]}</button>)}</div>
+  const chips = <div className="chips">{[...options].sort((a, b) => +(m.kind(b) === 'home') - +(m.kind(a) === 'home')).map(o => { const own = m.kind(o) === 'home' ? P[s.islands[o].owner!] : null; return <button key={o} className={own ? 'base' : undefined} onClick={() => choose(o)}>{own ? t('homeOf', { p: own.name }) : ar.islands[o]}</button> })}</div>
   return <main className="table">
     <div className="top">
       <span className="pair"><button className="icon" aria-label={t('leave')} onClick={leave}><Icon d={X} /></button><button className="icon" aria-label={t(lay.land ? 'turnTall' : 'turnLand')} title={t(lay.land ? 'turnTall' : 'turnLand')} onClick={lay.flip}><Icon d={lay.land ? 'M8 3h8v18H8ZM3 9V5h2M21 15v4h-2' : 'M3 8h18v8H3ZM9 3H5v2M15 21h4v-2'} /></button></span>
@@ -365,7 +365,7 @@ function Table({ tips, faces, lay, m, req, me, skip, waiting, room, leave, muted
       {ph.k === 'claim' && !mineClaim && <p>{t('waiting', { p: P[ph.player].name })}</p>}
       {mineClaim && ph.k === 'claim' && <>{chips}<p className="cta">{t('pickIsland')} · {t('left', { n: ph.left })}</p></>}
       {ph.k === 'target' && !mineTarget && <p>{t('targetWait', { p: P[ph.player].name })}</p>}
-      {mineTarget && <>{sel === null ? <>{chips}<p className="cta">{t('pickTarget')}</p></> : <><p><b>{ar.islands[sel]}</b> {note}</p>
+      {mineTarget && <>{sel === null ? <>{chips}<p className="cta">{t(s.night === CONFIG.nights - 1 ? 'pickLast' : 'pickTarget')}</p></> : <><p><b>{ar.islands[sel]}</b> {note}</p>
         <div className="stake"><span>{t('stake')}</span>{[1, 2, 3].map(n => <button key={n} aria-pressed={stake === n} disabled={n > P[me].oil} onClick={() => { play('tap'); setStake(n) }}>{n}<Drop /></button>)}</div></>}
         <div className="two">{sel !== null && <button className="big hot" onClick={() => { play('sail'); if (req?.k === 'target') req.done({ island: sel, stake }) }}>{t('go')}</button>}<button className="ghost" onClick={() => { if (req?.k === 'target') req.done(null) }}>{t('rest')}</button></div></>}
       {ph.k === 'news' && ph.key === 'conquered' && ph.other === me && <p>{t('youFell')}</p>}

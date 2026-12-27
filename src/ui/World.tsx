@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { geoCentroid, geoContains, geoDistance, geoGraticule10, geoInterpolate, geoNaturalEarth1, geoOrthographic, geoPath, type GeoProjection } from 'd3-geo'
 import type { MultiPolygon } from 'geojson'
 import raw from '../engine/world.json'
-import { ISLANDS, ROUTES } from '../engine/map'
+import { NEXT, ISLANDS, ROUTES } from '../engine/map'
 import type { Board } from '../engine/board'
 import { CONFIG } from '../engine/config'
 import { ar, t } from '../i18n/ar'
@@ -63,7 +63,7 @@ export function World({ m, options, chosen, onPick, view, setView, fixed, turned
     if (fixed) { c.to = [15, 12]; c.zoomTo = 1; return }
     if (chosen !== null) { c.to = ISLANDS[chosen].at; c.zoomTo = 1.5; return }
     if (options.length) {
-      const flat = view === 'flat' ? 1.45 : 1, spots = options.map(o => ISLANDS[o].at), mid = geoCentroid({ type: 'MultiPoint', coordinates: spots }) as Spot, far = Math.max(...spots.map(x => geoDistance(x, mid)))
+      const flat = view === 'flat' ? 1.45 : 1, close = options.filter(o => NEXT[o].some(n => s.islands[n].owner === s.turn)), spots = (close.length ? close : options).map(o => ISLANDS[o].at), mid = geoCentroid({ type: 'MultiPoint', coordinates: spots }) as Spot, far = Math.max(...spots.map(x => geoDistance(x, mid)))
       if (far < 0.95) { c.to = mid; c.zoomTo = flat * Math.max(1, Math.min(1.8, 0.62 / Math.sin(Math.max(0.3, far)))) }
       else {
         // They lie all around the world: show the side with the most of them.
