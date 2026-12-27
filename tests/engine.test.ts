@@ -60,6 +60,20 @@ describe('match', () => {
     let t = 0; for (let s = 1; s <= 30; s++) { const r = await play(3, s, ['medium', 'medium', 'medium']); t += r.time; }
     process.stderr.write(`avg minutes ${(t / 30 / 60000).toFixed(1)}\n`)
   })
+  it('opens every home in the last round only', async () => {
+    let far = 0
+    for (let k = 1; k <= 30; k++) {
+      const clock = virtual(), rng = seeded(k)
+      const m: Match = new Match([0, 1, 2].map(i => ({ name: `${i}`, captain: i, bot: true, agent: bot('medium', rng, clock) })), BANK, rng, clock, () => {
+        const ph = m.state.phase; if (ph.k !== 'target') return
+        const near = (id: number) => NEXT[id].some(n => m.state.islands[n].owner === ph.player), last = m.state.night === CONFIG.nights - 1
+        if (last) m.state.players.forEach(p => { if (p.id !== ph.player && !p.out) expect(ph.options).toContain(m.homes[p.id]) })
+        ph.options.forEach(id => { expect(m.state.islands[id].owner).not.toBe(ph.player); if (!near(id)) { far++; expect(last).toBe(true); expect(m.kind(id)).toBe('home') } })
+      })
+      await m.run()
+    }
+    expect(far).toBeGreaterThan(0)
+  })
   it('a fallen home gives everything to the attacker', async () => {
     let falls = 0, hits = 0, held = 0, matches = 0
     for (let s = 1; s <= 80; s++) {
