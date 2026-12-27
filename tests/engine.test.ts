@@ -37,7 +37,7 @@ describe('questions', () => {
     const ids = [...BANK.mcq, ...BANK.est].map(q => q.id); expect(new Set(ids).size).toBe(ids.length)
     const texts = [...BANK.mcq, ...BANK.est].map(q => q.text); expect(new Set(texts).size).toBe(texts.length)
     BANK.mcq.forEach(q => expect(new Set([q.right, ...q.wrong]).size, q.text).toBe(4))
-    expect(BANK.mcq.length).toBe(667); expect(BANK.est.length).toBe(211)
+    expect(BANK.mcq.length).toBe(869); expect(BANK.est.length).toBe(265)
   })
 })
 describe('match', () => {
