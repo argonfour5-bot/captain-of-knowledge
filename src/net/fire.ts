@@ -121,5 +121,5 @@ export async function ownerSetPassword(pass: string) {
 /** The shop prices are also saved as plain numbers, because the database rules check every purchase against them. */
 export async function publish(v: Live) {
   const release = hold()
-  try { await online(); await soon(update(ref(db), { 'config/live': JSON.stringify(v), 'config/prices': { a: v.rules.priceA, b: v.rules.priceB, c: v.rules.priceC, d: v.rules.priceD, i: v.prices } }), 15000) } finally { release() }
+  try { await online(); await soon(update(ref(db), { 'config/live': JSON.stringify(v), 'config/prices': { a: v.rules.priceA, b: v.rules.priceB, c: v.rules.priceC, d: v.rules.priceD, f: v.rules.priceF, i: v.prices } }), 15000) } finally { release() }
 }
