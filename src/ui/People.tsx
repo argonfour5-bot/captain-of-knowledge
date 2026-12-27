@@ -4,7 +4,7 @@ import type { Board, Box, Card, Chat, Msg, Tie } from '../net/social'
 import { t, type Key } from '../i18n/ar'
 import { live } from '../live'
 import { levelOf } from '../levels'
-import { EARNED, FREE, ITEMS, SHELVES, emoteOf, emoteText, itemName, price } from '../shop'
+import { EARNED, FREE, ITEMS, LANDS, SHELVES, emoteOf, emoteText, itemName, landName, price } from '../shop'
 import { Captain, Drop, Icon } from './art'
 import { Title } from './Account'
 import { Dialog } from './Dialog'
@@ -17,12 +17,6 @@ import { play, wake } from './sound'
 const api = () => import('../net/social')
 const ON = 130000
 const here = (c: { at: number }) => Date.now() - c.at < ON
-/** Arab countries first, then all the others by their Arabic name. */
-const ARAB = 'LB SY PS JO IQ SA AE KW QA BH OM YE EG SD LY TN DZ MA MR SO DJ KM'.split(' ')
-const REST = 'AF AL AD AO AG AR AM AU AT AZ BS BD BB BY BE BZ BJ BT BO BA BW BR BN BG BF BI KH CM CA CV CF TD CL CN CO CG CD CR CI HR CU CY CZ DK DM DO EC SV GQ ER EE SZ ET FJ FI FR GA GM GE DE GH GR GD GT GN GW GY HT HN HU IS IN ID IR IE IT JM JP KZ KE KI KP KR XK KG LA LV LS LR LI LT LU MG MW MY MV ML MT MH MU MX FM MD MC MN ME MZ MM NA NR NP NL NZ NI NE NG MK NO PK PW PA PG PY PE PH PL PT RO RU RW KN LC VC WS SM ST SN RS SC SL SG SK SI SB ZA SS ES LK SR SE CH TW TJ TZ TH TL TG TO TT TR TM TV UG UA GB US UY UZ VU VA VE VN ZM ZW'.split(' ')
-let lands: Intl.DisplayNames | null = null
-export const landName = (cc: string) => { try { return (lands ??= new Intl.DisplayNames(['ar'], { type: 'region' })).of(cc) ?? cc } catch { return cc } }
-const LANDS = () => [...ARAB, ...REST.map(c => [c, landName(c)]).sort((a, b) => a[1].localeCompare(b[1], 'ar')).map(x => x[0])]
 const ZONES: Record<string, string> = { Beirut: 'LB', Damascus: 'SY', Amman: 'JO', Baghdad: 'IQ', Riyadh: 'SA', Dubai: 'AE', Kuwait: 'KW', Qatar: 'QA', Bahrain: 'BH', Muscat: 'OM', Aden: 'YE', Cairo: 'EG', Khartoum: 'SD', Tripoli: 'LY', Tunis: 'TN', Algiers: 'DZ', Casablanca: 'MA', Gaza: 'PS', Hebron: 'PS', Istanbul: 'TR', Paris: 'FR', Berlin: 'DE', London: 'GB', Sao_Paulo: 'BR', Stockholm: 'SE' }
 const guess = () => { try { return ZONES[Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop()!] ?? navigator.language.split('-')[1] ?? '' } catch { return '' } }
 export const Flag = ({ cc }: { cc: string }) => !cc ? null : hasFlag(cc) ? <img className="ccflag" src={flagUri(cc)} alt={landName(cc)} title={landName(cc)} /> : <i className="ccflag code" title={landName(cc)}>{cc}</i>
@@ -33,11 +27,11 @@ export function ago(at: number) {
   const s = (Date.now() - at) / 1000; if (s < ON / 1000) return t('onNow')
   return s < 3600 ? t('agoMin', { n: Math.max(2, Math.floor(s / 60)) }) : s < 86400 ? t('agoHour', { n: Math.floor(s / 3600) }) : s < 86400 * 30 ? t('agoDay', { n: Math.floor(s / 86400) }) : t('agoLong')
 }
-const Country = ({ id, value, set }: { id: string; value: string; set: (v: string) => void }) => <label className="field">{t('country')}<select id={id} value={value} onChange={e => set(e.target.value)}><option value="">{t('pickCountry')}</option>{LANDS().map(c => <option key={c} value={c}>{landName(c)}</option>)}</select></label>
+const Country = ({ id, value, set }: { id: string; value: string; set: (v: string) => void }) => <label className="field">{t('country')}<select id={id} value={value} onChange={e => set(e.target.value)}><option value="">{t('pickCountry')}</option>{LANDS.map(c => <option key={c} value={c}>{landName(c)}</option>)}</select></label>
 
 /** The name that belongs to one player only, and his country. Asked once. */
 export function Setup({ done, close }: { done: (p: Profile) => void; close?: () => void }) {
-  const [user, setUser] = useState(''), [cc, setCc] = useState(() => { const g = guess(); return [...ARAB, ...REST].includes(g) ? g : '' }), [busy, setBusy] = useState(false), [err, setErr] = useState<Key | null>(null)
+  const [user, setUser] = useState(''), [cc, setCc] = useState(() => { const g = guess(); return LANDS.includes(g) ? g : '' }), [busy, setBusy] = useState(false), [err, setErr] = useState<Key | null>(null)
   const go = async () => { wake(); setBusy(true); setErr(null); try { const a = await api(), r = await a.claimUser(user, cc); if (r === 'ok') { const p = await (await import('../net/account')).again(); play('claim'); return done(p) } setErr(r === 'taken' ? 'userTaken' : 'userBad') } catch { setErr('netFail') } setBusy(false) }
   return <Dialog title={t('userTitle')} close={close ?? (() => {})}><p>{t('userNote')}</p>
     <form className="login" onSubmit={e => { e.preventDefault(); void go() }}><label className="field">{t('userName')}<input id="username" dir="ltr" value={user} maxLength={15} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="captain_7" onChange={e => { setErr(null); setUser(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').replace(/^[^a-z]+/, '')) }} /></label><small>{t('userRule')}</small>
@@ -151,7 +145,7 @@ export function Tops({ me, took, call, back }: Acts & { back: () => void }) {
   const pos = list?.findIndex(c => c.user === me.user) ?? -1
   return <main className="room tops"><header><h1>{t('tops')}</h1><button className="ghost" onClick={back}>{t('menu')}</button></header>
     <div className="seg two2" role="tablist"><button role="tab" aria-selected={!cc} onClick={() => { play('tap'); setCc('') }}>{t('allWorld')}</button><button role="tab" aria-selected={cc === me.cc} onClick={() => { play('tap'); setCc(me.cc!) }}><Flag cc={me.cc!} /> {landName(me.cc!)}</button></div>
-    <label className="field">{t('otherLand')}<select id="topcc" value={cc} onChange={e => setCc(e.target.value)}><option value="">{t('allWorld')}</option>{LANDS().map(c => <option key={c} value={c}>{landName(c)}</option>)}</select></label>
+    <label className="field">{t('otherLand')}<select id="topcc" value={cc} onChange={e => setCc(e.target.value)}><option value="">{t('allWorld')}</option>{LANDS.map(c => <option key={c} value={c}>{landName(c)}</option>)}</select></label>
     <nav className="shelves">{KINDS.map(k => <button key={k} aria-pressed={by === k} onClick={() => { play('tap'); setBy(k) }}>{t(`t_${k}`)}</button>)}</nav>
     {err ? <p className="oops" role="alert">{t('netFail')}</p> : !list ? <p>{t('connecting')}</p> : !list.length ? <p className="cta">{t('topEmpty')}</p> : <ol className="toplist">{list.map((c, i) => <li key={c.id} className={`${c.user === me.user ? 'self ' : ''}n${i + 1}`}><button onClick={() => { play('tap'); setOpen(c) }}><i>{i + 1}</i><Captain c={c.captain} look={c.look} /><span className="pname"><b>{c.name} <Flag cc={c.cc} /></b><small dir="ltr">@{c.user}</small></span><strong>{big(c[by])}{by === 'bestw' && <small>{t('worldTimes', { n: c.world })}</small>}</strong></button></li>)}</ol>}
     {list && pos < 0 && <p className="tip">{mine > 0 ? t('notInTop', { n: big(mine) }) : t('noTopYet')}</p>}<p className="tip">{t('topNote')}</p>

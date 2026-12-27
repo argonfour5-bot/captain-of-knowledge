@@ -1,7 +1,6 @@
 // Drawings of everything in the shop. All are our own, except the country flags (country-flag-icons, MIT).
-import { LB, SA, AE, EG, JO, SY, IQ, PS, KW, QA, BH, OM, YE, LY, TN, DZ, MA, SD, SO, DJ, KM, MR, PT, BR, AO, MZ, CV, GW, ST, TL, US, GB, CA, AU, NZ, IE, ZA, NG, GH, KE, JM, PH, SG, FR, DE, ES, IT, TR, IR, IN, PK, ID, MY, SE, NL, BE, CH, AT, RU, UA, CN, JP, KR, MX, AR, CL, CO, VE, DK, NO, FI, PL, GR, RO } from 'country-flag-icons/string/3x2'
+import { RAW } from './flags'
 
-const RAW: Record<string, string> = { LB, SA, AE, EG, JO, SY, IQ, PS, KW, QA, BH, OM, YE, LY, TN, DZ, MA, SD, SO, DJ, KM, MR, PT, BR, AO, MZ, CV, GW, ST, TL, US, GB, CA, AU, NZ, IE, ZA, NG, GH, KE, JM, PH, SG, FR, DE, ES, IT, TR, IR, IN, PK, ID, MY, SE, NL, BE, CH, AT, RU, UA, CN, JP, KR, MX, AR, CL, CO, VE, DK, NO, FI, PL, GR, RO }
 export const hasFlag = (f: string) => f in RAW
 const uris = new Map<string, string>()
 export function flagUri(f: string) { let u = uris.get(f); if (!u) { u = `data:image/svg+xml,${encodeURIComponent((RAW[f] ?? '').replace('<svg ', '<svg width="90" height="60" preserveAspectRatio="none" '))}`; uris.set(f, u) } return u }

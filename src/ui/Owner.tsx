@@ -8,7 +8,7 @@ import { Players } from './Players'
 import { taskText, today } from '../daily'
 import { TASKS, taskById, threeOf, type Task } from '../tasks'
 import { Codes } from './Codes'
-import { EARNED, FREE, ITEMS, SHELVES, itemName } from '../shop'
+import { EARNED, FREE, ITEMS, SHELVES, itemName, stepPrice } from '../shop'
 import { SOUND_NAMES, play, refreshSea, wake } from './sound'
 
 const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'shop', 'tasks', 'switches', 'players', 'codes'] as const
@@ -96,8 +96,7 @@ function Look({ live, put }: Part) {
 }
 /** What the shop shows. Hiding an item never takes it from the players who bought it. */
 function Goods({ live, put }: Part) {
-  const stepOf = (id: string) => ({ a: live.rules.priceA, b: live.rules.priceB, c: live.rules.priceC, d: live.rules.priceD } as Record<string, number>)[id[0]] ?? 0
-  return <section><p className="hint">{t('shopOwner')}</p>{SHELVES.map(s => { const all = ITEMS.filter(i => i.shelf === s && !FREE.includes(i.id)), off = live.shopOff; return <details key={s}><summary>{t(`sh_${s}` as Key)} <b>{all.filter(i => !off.includes(i.id)).length}</b></summary>{all.map(i => { const own = live.prices[i.id], step = stepOf(i.id), set = (v?: number) => { const x = { ...live.prices }; if (v && v !== step) x[i.id] = v; else delete x[i.id]; put({ prices: x }) }; return <div key={i.id} className={`ware${own ? ' own' : ''}`}><Switch label={itemName(i.id)} on={!off.includes(i.id)} set={v => put({ shopOff: v ? off.filter(x => x !== i.id) : [...off, i.id] })} />{!EARNED.includes(i.id) && <span><Drop /><input key={own ?? step} inputMode="numeric" aria-label={t('ownPrice', { n: itemName(i.id) })} defaultValue={own ?? step} onFocus={e => e.target.select()} onBlur={e => { const v = Math.min(100000, +e.target.value.replace(/\D/g, '')); if (v !== (own ?? step)) set(v) }} />{own && <button className="link" onClick={() => set()}>{t('stepPrice', { n: step })}</button>}</span>}</div> })}</details> })}</section>
+  return <section><p className="hint">{t('shopOwner')}</p>{SHELVES.map(s => { const all = ITEMS.filter(i => i.shelf === s && !FREE.includes(i.id)), off = live.shopOff; return <details key={s}><summary>{t(`sh_${s}` as Key)} <b>{all.filter(i => !off.includes(i.id)).length}</b></summary>{all.map(i => { const own = live.prices[i.id], step = stepPrice(i.id, live.rules), set = (v?: number) => { const x = { ...live.prices }; if (v && v !== step) x[i.id] = v; else delete x[i.id]; put({ prices: x }) }; return <div key={i.id} className={`ware${own ? ' own' : ''}`}><Switch label={itemName(i.id)} on={!off.includes(i.id)} set={v => put({ shopOff: v ? off.filter(x => x !== i.id) : [...off, i.id] })} />{!EARNED.includes(i.id) && <span><Drop /><input key={own ?? step} inputMode="numeric" aria-label={t('ownPrice', { n: itemName(i.id) })} defaultValue={own ?? step} onFocus={e => e.target.select()} onBlur={e => { const v = Math.min(100000, +e.target.value.replace(/\D/g, '')); if (v !== (own ?? step)) set(v) }} />{own && <button className="link" onClick={() => set()}>{t('stepPrice', { n: step })}</button>}</span>}</div> })}</details> })}</section>
 }
 /** The three tasks of each day: today and the six days after it. */
 function Plan({ live, put }: Part) {
