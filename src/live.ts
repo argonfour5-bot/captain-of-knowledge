@@ -11,7 +11,7 @@ const NAMES = ['tap', 'arrow', 'right', 'wrong', 'tick', 'timeup', 'night', 'bel
 export type SoundKey = (typeof NAMES)[number]
 /** Match numbers: [default, lowest, highest]. */
 export const RULES = {
-  nights: [4, 1, 8], walls: [3, 1, 3], shareA: [3, 1, 6], shareB: [2, 1, 6], shareC: [1, 1, 6], tideSec: [20, 8, 60], answerSec: [15, 6, 60], targetSec: [25, 10, 60],
+  maxPlayers: [6, 2, 8], nights: [4, 1, 8], walls: [3, 1, 3], shareA: [3, 1, 6], shareB: [2, 1, 6], shareC: [1, 1, 6], tideSec: [20, 8, 60], answerSec: [15, 6, 60], targetSec: [25, 10, 60],
   startOil: [3, 0, 10], maxOil: [8, 3, 20], home: [500, 0, 5000], normal: [100, 0, 2000], reef: [150, 0, 2000], pearl: [200, 0, 2000],
   chain: [20, 0, 500], oil: [10, 0, 200], held: [50, 0, 1000], homeHit: [100, 0, 1000], lastNight: [100, 0, 1000], spyglass: [2, 0, 8], hourglass: [1, 0, 8], extraSec: [6, 2, 20],
   buyMax: [2, 0, 5], buyOil: [2, 1, 5], buyCost: [20, 1, 500],
@@ -22,12 +22,12 @@ export const RULES = {
 } as const
 /** How the panel groups the numbers. */
 export const GROUPS = {
-  war: ['nights', 'walls', 'shareA', 'shareB', 'shareC', 'tideSec', 'answerSec', 'targetSec', 'revealSec', 'reefDiff'], points: ['home', 'normal', 'reef', 'pearl', 'chain', 'oil', 'held', 'homeHit', 'lastNight'],
+  war: ['maxPlayers', 'nights', 'walls', 'shareA', 'shareB', 'shareC', 'tideSec', 'answerSec', 'targetSec', 'revealSec', 'reefDiff'], points: ['home', 'normal', 'reef', 'pearl', 'chain', 'oil', 'held', 'homeHit', 'lastNight'],
   matchOil: ['startOil', 'maxOil', 'maxStake', 'oilRight', 'oilGuess', 'fogOil', 'spyglass', 'hourglass', 'extraSec', 'buyMax', 'buyOil', 'buyCost'], bots: ['easyPct', 'mediumPct', 'hardPct'],
   tank: ['welcome', 'daily', 'task', 'pal', 'birth', 'place1', 'place2', 'place3', 'place4', 'betA', 'betB', 'betC', 'betEasy', 'betMedium', 'betHard'], shop: ['priceA', 'priceB', 'priceC', 'priceD'], levels: ['lvFirst', 'lvMore', 'lvOil', 'lvBig'],
 } as const satisfies Record<string, readonly string[]>
 /** The colours the owner can change: five of the screens, then one for each captain. */
-export const COLOR_DEFAULTS = ['#071A21', '#0B2F3A', '#FFC45C', '#FF6B57', '#62DDB4', '#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF']
+export const COLOR_DEFAULTS = ['#071A21', '#0B2F3A', '#FFC45C', '#FF6B57', '#62DDB4', '#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF', '#4AA8FF', '#FF86CF', '#B5D93A', '#DDE6EA']
 export type Rule = keyof typeof RULES
 export const FEATURES = ['chat', 'freeText', 'friends', 'vibration', 'accounts', 'mustSign', 'bets', 'shop', 'photos', 'social', 'messages'] as const
 const OFF = new Set<string>(['mustSign'])
@@ -112,7 +112,7 @@ export const useLive = () => useSyncExternalStore(watch, live)
 /** Puts the owner's numbers in the rules. Called when a match starts, never in the middle of one. */
 export function applyRules(r: Record<Rule, number> = now.rules) {
   Object.assign(CONFIG, {
-    nights: r.nights, walls: r.walls, shares: { 2: [r.shareA, r.shareB], 3: [r.shareA, r.shareB, r.shareC], 4: [r.shareA, r.shareB, r.shareC, r.shareC] },
+    nights: r.nights, walls: r.walls, shares: Object.fromEntries([2, 3, 4, 5, 6, 7, 8].map(n => [n, Array.from({ length: n }, (_, i) => [r.shareA, r.shareB, r.shareC][Math.min(i, 2)])])),
     tideMs: r.tideSec * 1000, answerMs: r.answerSec * 1000, tiebreakMs: r.answerSec * 1000, targetMs: r.targetSec * 1000, startOil: r.startOil, maxOil: r.maxOil, hourglassMs: r.extraSec * 1000,
     points: { home: r.home, normal: r.normal, reef: r.reef, pearl: r.pearl, chain: r.chain, oil: r.oil, held: r.held, homeHit: r.homeHit, lastNight: r.lastNight }, helperCost: { spyglass: r.spyglass, hourglass: r.hourglass },
     buyMax: r.buyMax, buyOil: r.buyOil, buyCost: r.buyCost, maxStake: r.maxStake, oilPerCorrect: r.oilRight, oilForGuess: r.oilGuess, fogOil: r.fogOil, reefMinDiff: r.reefDiff, pause: { ...CONFIG.pause, reveal: r.revealSec * 1000 }, skill: { easy: r.easyPct / 100, medium: r.mediumPct / 100, hard: r.hardPct / 100 },
