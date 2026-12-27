@@ -30,13 +30,14 @@ export function Gate({ code, busy, error, open, join, back }: { code: string; bu
     <section><h2>{t('openTitle')}</h2><p>{t('openNote')}</p><button className="big" disabled={busy} onClick={open}>{busy ? t('connecting') : t('openRoom')}</button></section>
   </main>
 }
-export function HostLobby({ table, off, setOff, hard, setHard, room, code, go, back }: { table?: TableBet; off: string[]; setOff: (v: string[]) => void; hard: Hard; setHard: (h: Hard) => void; room: HostRoom; code: string; go: () => void; back: () => void }) {
+export function HostLobby({ table, off, setOff, hard, setHard, room, code, go, back, pals }: { pals?: React.ReactNode; table?: TableBet; off: string[]; setOff: (v: string[]) => void; hard: Hard; setHard: (h: Hard) => void; room: HostRoom; code: string; go: () => void; back: () => void }) {
   const [copied, setCopied] = useState(false)
   const link = `${gameUrl()}#${code}`, text = t('invite', { c: code }) + `\n${link}`
   useEffect(() => { if (!copied) return; const i = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(i) }, [copied])
   const n = room.seats.length
   return <main className="room"><header><h1>{t('yourRoom')}</h1><button className="ghost" onClick={back}>{t('closeRoom')}</button></header>
     <section className="share"><small>{t('codeLabel')}</small><output dir="ltr">{code}</output><div className="two"><a className="big" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">{t('whatsapp')}</a><button className="ghost" onClick={() => { navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {}) }}>{t(copied ? 'copied' : 'copy')}</button></div></section>
+    {pals}
     <Pics.Provider value={room.pics}><Seats seats={room.seats} size={room.size} me={0} /></Pics.Provider>
     <fieldset className="seg"><legend>{t('howMany')}</legend>{[2, 3, 4].map(k => <label key={k}><input type="radio" name="size" checked={room.size === k} disabled={k < n} onChange={() => room.setSize(k)} /><span>{k}</span></label>)}</fieldset>
     <Hardness value={hard} set={setHard} />

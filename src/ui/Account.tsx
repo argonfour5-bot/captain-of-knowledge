@@ -3,6 +3,7 @@ import { Born } from './Present'
 import { useEffect, useState } from 'react'
 import { t, type Key } from '../i18n/ar'
 import { live } from '../live'
+import { Ident } from './People'
 import type { Profile } from '../net/account'
 import { ar } from '../i18n/ar'
 import { Badge, COLORS, Captain, Drop } from './art'
@@ -61,6 +62,7 @@ export function Me({ p, rank, change, back, out, shop }: { shop?: () => void; p:
     <section><label className="field">{t('name')}<input id="myname" value={name} maxLength={14} autoComplete="off" onChange={e => setName(e.target.value.replace(/[<>&"'`\\]/g, ''))} /></label>
       <fieldset className="crew"><legend>{t('captain')}</legend>{ar.captains.map((n, c) => <label key={c}><input type="radio" name="mycap" checked={cap === c} onChange={() => setCap(c)} /><span style={{ '--c': COLORS[c] } as React.CSSProperties}><Captain c={c} look={p.look} /><b><Badge c={c} />{n}</b></span></label>)}</fieldset>
       <button className="big" disabled={busy || !api || !name.trim() || (name === p.name && cap === p.captain)} onClick={save}>{t('keep')}</button></section>
+    {live().features.social && <Ident p={p} change={change} />}
     {live().rules.birth > 0 && <Born p={p} busy={busy || !api} save={v => void (async () => { setBusy(true); try { change(await api!.setBorn(v)); setMsg('saved') } catch { setMsg('saveFail') } setBusy(false) })()} />}
     {msg && <p className="cta" role="status">{t(msg)}</p>}
     <section><p dir="ltr">{id?.mail}</p>{id && !inApp() && <details><summary>{t(id.password ? 'passChange' : 'passForApp')}</summary><p>{t('passNote')}</p><form className="login" onSubmit={e => { e.preventDefault(); void word() }}><input type="password" id="newpass" dir="ltr" autoComplete="new-password" placeholder={t('passNew')} aria-label={t('passNew')} value={pass} onChange={e => setPass(e.target.value)} /><button className="big" disabled={busy || pass.length < 12}>{t('keep')}</button></form></details>}

@@ -7,6 +7,7 @@ import { Icon } from './art'
 import { Players } from './Players'
 import { Codes } from './Codes'
 import { FREE, ITEMS, SHELVES, itemName, price } from '../shop'
+import { Reports } from './People'
 import { SOUND_NAMES, play, refreshSea, wake } from './sound'
 
 const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'shop', 'switches', 'players', 'codes'] as const
@@ -29,7 +30,7 @@ export function Owner({ save, back, local, extra }: { extra?: React.ReactNode; s
     {tab === 'texts' && <Texts live={live} put={put} />}
     {tab === 'look' && <Look live={live} put={put} />}
     {tab === 'shop' && <Goods live={live} put={put} />}
-    {tab === 'players' && <Players />}{tab === 'codes' && <Codes />}
+    {tab === 'players' && <><Players />{!local && <Reports />}</>}{tab === 'codes' && <Codes />}
     {tab === 'switches' && <section>{FEATURES.map(k => <Switch key={k} label={t(`f_${k}` as Key)} on={live.features[k]} set={v => put({ features: { ...live.features, [k]: v } })} />)}{extra}</section>}
     <footer>
       {msg && <p role="status">{t(msg)}</p>}

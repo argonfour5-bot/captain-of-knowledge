@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Profile } from '../net/account'
 import { t } from '../i18n/ar'
-import { COUNT, ROAD, SERIES, collected, goalText, roadReady, stateOf, type Series } from '../goals'
+import { COUNT, DAYS, ROAD, SERIES, collected, daysReady, goalText, roadReady, stateOf, type GoalKey } from '../goals'
 import { ITEMS, itemName } from '../shop'
 import { Dialog } from './Dialog'
 import { Captain, Drop, Icon } from './art'
@@ -16,8 +16,8 @@ export const Medal = ({ tier, off }: { tier: number; off?: boolean }) => <svg cl
 const Gift = ({ id, c }: { id: string; c: number }) => { const i = ITEMS.find(x => x.id === id)!; return <span className="goods1">{i.shelf === 'hat' || i.shelf === 'back' || i.shelf === 'extra' ? <Captain c={c} look={id} /> : i.shelf === 'title' ? null : <Thing item={i} c={c} />}<em>{itemName(id)}</em></span> }
 
 export function Goals({ me, took, win, close }: { me: Profile; took: (p: Profile) => void; win: (w: Win) => void; close: () => void }) {
-  const states = SERIES.map(s => stateOf(me, s)), some = states.some(x => x.ready), [tab, setTab] = useState<'road' | 'ach'>(some && !roadReady(me) ? 'ach' : 'road'), [busy, setBusy] = useState(false), [err, setErr] = useState(false)
-  const take = async (k: Series['k'] | 'sum', n: number, oil: number, item?: string) => {
+  const states = SERIES.map(s => stateOf(me, s)), some = states.some(x => x.ready), [tab, setTab] = useState<'road' | 'ach' | 'days'>(daysReady(me) ? 'days' : some && !roadReady(me) ? 'ach' : 'road'), [busy, setBusy] = useState(false), [err, setErr] = useState(false)
+  const take = async (k: GoalKey, n: number, oil: number, item?: string) => {
     wake(); setBusy(true); setErr(false)
     try { took(await (await import('../net/account')).claimGoal(k)); win({ title: t('goalDone'), n: oil, item, msg: t(goalText(k), { n: big(n) }) }) } catch { setErr(true) }
     setBusy(false)
@@ -25,11 +25,14 @@ export function Goals({ me, took, win, close }: { me: Profile; took: (p: Profile
   const next = ROAD[Math.min(me.road, ROAD.length - 1)], from = me.road ? ROAD[me.road - 1][0] : 0, end = me.road >= ROAD.length
   const list = [...states].sort((a, b) => +b.ready - +a.ready || +a.full - +b.full)
   return <Dialog title={t('goals')} close={close}>
-    <div className="seg two2" role="tablist">{(['road', 'ach'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} onClick={() => { play('tap'); setTab(k) }}>{t(k === 'road' ? 'road' : 'achs')}{(k === 'road' ? roadReady(me) : some) && <i className="dot" />}</button>)}</div>
+    <div className="seg two2" role="tablist">{(['road', 'ach', 'days'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} onClick={() => { play('tap'); setTab(k) }}>{t(k === 'road' ? 'road' : k === 'ach' ? 'achs' : 'daysTab')}{(k === 'road' ? roadReady(me) : k === 'ach' ? some : daysReady(me)) && <i className="dot" />}</button>)}</div>
     {err && <p className="oops" role="alert">{t('giftLater')}</p>}
     {tab === 'road' ? <>
       <div className="total"><small>{t('sumAll')}</small><b dir="ltr">{big(me.sum)}</b><span className="bar"><i style={{ width: `${end ? 100 : Math.max(0, Math.min(100, (me.sum - from) / (next[0] - from) * 100))}%` }} /></span><p>{end ? t('roadEnd') : roadReady(me) ? t('roadReady') : t('roadLeft', { n: big(next[0] - me.sum) })}</p></div>
       <ol className="sroad">{[...ROAD.slice(me.road), ...ROAD.slice(0, me.road).reverse()].map(([at, oil, item]) => { const i = ROAD.findIndex(r => r[0] === at), got = i < me.road, now = i === me.road && roadReady(me); return <li key={at} className={`${got ? 'got' : now ? 'now' : ''}${item ? ' rich' : ''}`}><b dir="ltr">{big(at)}</b><span className="gives"><strong><Drop />{big(oil)}</strong>{item && <Gift id={item} c={me.captain} />}</span>{got ? <Icon d={TICK} /> : now ? <button className="take" disabled={busy} onClick={() => void take('sum', at, oil, item)}>{t('take')}</button> : <span />}</li> })}</ol>
+    </> : tab === 'days' ? <>
+      <div className="total"><small>{t('b_days')}</small><b>{me.days}</b><p>{t('daysBest', { n: me.daysTop })}</p></div><p>{t('daysHow')}</p>
+      <ol className="sroad">{DAYS.map(([at, oil, item], i) => { const got = i < me.dayGot, now = i === me.dayGot && daysReady(me); return <li key={at} className={`${got ? 'got' : now ? 'now' : ''}${item ? ' rich' : ''}`}><b>{t(at < 11 ? 'dayFew' : 'dayCount', { n: at })}</b><span className="gives"><strong><Drop />{big(oil)}</strong>{item && <Gift id={item} c={me.captain} />}</span>{got ? <Icon d={TICK} /> : now ? <button className="take" disabled={busy} onClick={() => void take('days', at, oil, item)}>{t('take')}</button> : <span />}</li> })}</ol>
     </> : <>
       <p>{t('achNote', { n: collected(me), m: COUNT })}</p>
       <ul className="tasks achs">{list.map(x => <li key={x.s.k} className={x.full ? 'got' : x.ready ? 'now' : ''}><Medal tier={x.tier} off={!x.full && !x.ready} />
@@ -40,8 +43,8 @@ export function Goals({ me, took, win, close }: { me: Profile; took: (p: Profile
   </Dialog>
 }
 /** On the last page: the running total, what is next, and every goal this match reached. */
-export function Feats({ sum, road, news }: { sum: number; road: number; news: { k: Series['k'] | 'sum'; n: number }[] }) {
+export function Feats({ sum, road, news, run = 0, lost = 0 }: { sum: number; road: number; run?: number; lost?: number; news: { k: GoalKey; n: number }[] }) {
   const next = ROAD.slice(road).find(r => r[0] > sum)
   return <section className="feats" role="status"><p>{t('sumAll')} <b dir="ltr">{big(sum)}</b>{next && <small>{t('roadLeft', { n: big(next[0] - sum) })}</small>}</p>
-    {!!news.length && <><ul>{news.map(x => <li key={x.k}><Medal tier={x.k === 'sum' ? 5 : (s => s.from + s.at.indexOf(x.n))(SERIES.find(s => s.k === x.k)!)} />{t(goalText(x.k), { n: big(x.n) })}</li>)}</ul><small>{t('goWait')}</small></>}</section>
+    {run > 1 ? <p className="run">{t('runNow', { n: run })}</p> : lost > 1 && <small>{t('runEnd', { n: lost })}</small>}{!!news.length && <><ul>{news.map(x => <li key={x.k}><Medal tier={x.k === 'sum' ? 5 : (s => s.from + s.at.indexOf(x.n))(SERIES.find(s => s.k === x.k)!)} />{t(goalText(x.k), { n: big(x.n) })}</li>)}</ul><small>{t('goWait')}</small></>}</section>
 }
