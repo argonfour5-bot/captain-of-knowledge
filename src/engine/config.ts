@@ -14,6 +14,8 @@ export const CONFIG = {
   startOil: 3,
   maxOil: 8,
   maxStake: 3,
+  /** Oil bought from the saved balance during a match: times, amount, and price. The same limit for everybody. */
+  buyMax: 2, buyOil: 2, buyCost: 20,
   oilPerCorrect: 1,
   oilForGuess: 1,
   fogOil: 1,

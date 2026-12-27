@@ -76,6 +76,9 @@ export class Match extends Board {
   }
   private oil(p: number, n: number) { const pl = this.state.players[p]; pl.oil = Math.max(0, Math.min(this.cfg.maxOil, pl.oil + n)) }
 
+  /** Adds oil that the player has already paid for from his balance. */
+  refill(p: number) { if (!this.canRefill(p)) return false; const x = this.state.players[p]; x.buys = (x.buys ?? 0) + 1; this.oil(p, this.cfg.buyOil); this.changed(); return true }
+
   private take<T extends Choice | Estimate>(list: T[], ok: (q: T) => boolean): T {
     const fresh = list.filter(q => !this.used.has(q.id))
     const pool = [fresh.filter(ok), fresh, list.filter(ok), list].find(l => l.length)!
@@ -187,11 +190,11 @@ export class Match extends Board {
   private async challenge(p: number) {
     const pl = this.state.players[p], options = this.targets(p)
     this.state.turn = p
-    if (!options.length || pl.oil < 1) return this.news('noTarget', p, null, null)
+    if (!options.length || (pl.oil < 1 && !this.canRefill(p))) return this.news('noTarget', p, null, null)
     this.set({ k: 'target', player: p, options })
     const got = await this.within(() => this.cfg.targetMs, this.agents[p].pickTarget(this.state, options))
     this.agents[p].cancel()
-    if (!got || !options.includes(got.island)) return this.news('rest', p, null, null)
+    if (!got || pl.oil < 1 || !options.includes(got.island)) return this.news('rest', p, null, null)
     const island = got.island, s = this.state.islands[island], d = s.owner!
     const stake = Math.max(1, Math.min(this.cfg.maxStake, pl.oil, Math.floor(got.stake) || 1))
     pl.at = island; this.state.last = island; this.oil(p, -stake); this.changed()

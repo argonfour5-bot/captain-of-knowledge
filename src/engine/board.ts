@@ -29,6 +29,8 @@ export class Board {
       return this.score(b) - this.score(a) || B.correct - A.correct || A.ms / Math.max(1, A.asked) - B.ms / Math.max(1, B.asked)
     })
   }
+  /** A person who ran low may buy a little oil during the war. */
+  canRefill(p: number) { const x = this.state.players[p]; return !x.bot && !x.out && this.state.stage === 'war' && this.state.phase.k !== 'end' && (x.buys ?? 0) < CONFIG.buyMax && x.oil < CONFIG.maxOil }
   best(p: number): Category | null {
     const all = Object.entries(this.state.players[p].byCat) as [Category, [number, number]][]
     const top = all.filter(([, v]) => v[0] > 0).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1] || b[1][0] - a[1][0])[0]

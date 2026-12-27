@@ -24,7 +24,9 @@ export interface Player {
   /** For the daily tasks: regions taken in the war, defences won, and closest arrows. */
   took: number; held: number; hit: number;
   /** Home lighthouses this player brought down. A phone with an older version does not send it. */
-  broke?: number; helpers: Helper[]; at: number; home: number
+  broke?: number;
+  /** Times this player bought oil in this match. */
+  buys?: number; helpers: Helper[]; at: number; home: number
   byCat: Partial<Record<Category, [right: number, total: number]>>
 }
 export interface IslandState { owner: number | null; fog: boolean }
