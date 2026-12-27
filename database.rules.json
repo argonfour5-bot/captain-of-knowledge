@@ -18,12 +18,17 @@
         ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
         "$t": {
           ".validate": "$t.matches(/^[abcd]$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000"
+        },
+        "i": {
+          "$x": {
+            ".validate": "$x.matches(/^[abcd]_[a-z0-9]{2,16}$/) && newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 100000"
+          }
         }
       }
     },
     "rooms": {
       "$code": {
-        ".write": "auth != null && ((!data.exists() && newData.child('host').val() === auth.uid) || data.child('host').val() === auth.uid)",
+        ".write": "auth != null && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && ((!data.exists() && newData.child('host').val() === auth.uid) || data.child('host').val() === auth.uid)",
         ".validate": "$code.matches(/^[A-Z0-9]{5}$/) && newData.hasChildren(['host', 'at'])",
         "host": {
           ".read": "auth != null",
@@ -39,7 +44,7 @@
           ".read": "auth != null && root.child('rooms').child($code).child('host').val() === auth.uid",
           "$cid": {
             ".read": "auth != null && data.child('u').val() === auth.uid",
-            ".write": "auth != null && root.child('rooms').child($code).child('host').exists() && ((!data.exists() && newData.child('u').val() === auth.uid) || (data.child('u').val() === auth.uid && (!newData.exists() || newData.child('u').val() === auth.uid)))",
+            ".write": "auth != null && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && root.child('rooms').child($code).child('host').exists() && ((!data.exists() && newData.child('u').val() === auth.uid) || (data.child('u').val() === auth.uid && (!newData.exists() || newData.child('u').val() === auth.uid)))",
             ".validate": "$cid.matches(/^[a-z0-9]{16}$/) && newData.hasChild('u')",
             "u": {
               ".validate": "newData.isString() && newData.val().length < 129"
@@ -71,7 +76,7 @@
       ],
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && newData.exists() && ((auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous') || root.child('admins').child(auth.uid).val() === true)",
+        ".write": "auth != null && (newData.exists() || root.child('admins').child(auth.uid).val() === true) && ((auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now))) || root.child('admins').child(auth.uid).val() === true)",
         ".validate": "newData.hasChildren(['name', 'captain', 'oil', 'xp', 'games', 'wins', 'at']) && (root.child('admins').child(auth.uid).val() === true || newData.child('at').val() === now)",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 15"
@@ -99,7 +104,7 @@
         },
         "own": {
           "$item": {
-            ".validate": "$item.matches(/^[abcds]_[a-z0-9]{2,16}$/) && newData.val() === true && (data.exists() || ($item === 's_dance' && newData.parent().parent().child('daysTop').val() >= 30) || ($item === 's_phoenix' && newData.parent().parent().child('daysTop').val() >= 60) || ($item === 's_storm' && newData.parent().parent().child('daysTop').val() >= 100) || (newData.parent().parent().child('claim').isString() && root.child('box').child($uid).child('g').child(newData.parent().parent().child('claim').val()).child('item').val() === $item && !newData.parent().parent().parent().parent().child('box').child($uid).child('g').child(newData.parent().parent().child('claim').val()).exists()) || ($item === 's_shot' && newData.parent().parent().child('road').val() >= 4) || ($item === 's_laurel' && newData.parent().parent().child('road').val() >= 6) || ($item === 's_galaxy' && newData.parent().parent().child('road').val() >= 8) || ($item === 's_sun' && newData.parent().parent().child('road').val() >= 11) || ($item === 's_legend' && newData.parent().parent().child('road').val() >= 14) || ($item === 's_flame' && newData.parent().parent().child('road').val() >= 16) || ($item === 's_break' && newData.parent().parent().child('ach/broke').val() >= 4) || ($item === 's_sage' && newData.parent().parent().child('ach/flaw').val() >= 3) || ($item === 's_world' && newData.parent().parent().child('ach/world').val() >= 1) || ($item === 's_lord' && newData.parent().parent().child('ach/titan').val() >= 1) || ($item === 's_week' && newData.parent().parent().child('day').val() === 7 && newData.parent().parent().child('gift').val() === now) || (newData.parent().parent().child('redeem').isString() && !data.parent().parent().child('used').child(newData.parent().parent().child('redeem').val()).exists() && newData.parent().parent().child('used').child(newData.parent().parent().child('redeem').val()).exists() && root.child('codes').child(newData.parent().parent().child('redeem').val()).child('item').val() === $item) || root.child('admins').child(auth.uid).val() === true || (data.parent().parent().child('oil').exists() && newData.parent().parent().child('buy').val() === $item && (($item.beginsWith('a_') && newData.parent().parent().child('oil').val() <= data.parent().parent().child('oil').val() - (root.child('config/prices/a').exists() ? root.child('config/prices/a').val() : 40)) || ($item.beginsWith('b_') && newData.parent().parent().child('oil').val() <= data.parent().parent().child('oil').val() - (root.child('config/prices/b').exists() ? root.child('config/prices/b').val() : 100)) || ($item.beginsWith('c_') && newData.parent().parent().child('oil').val() <= data.parent().parent().child('oil').val() - (root.child('config/prices/c').exists() ? root.child('config/prices/c').val() : 250)) || ($item.beginsWith('d_') && newData.parent().parent().child('oil').val() <= data.parent().parent().child('oil').val() - (root.child('config/prices/d').exists() ? root.child('config/prices/d').val() : 600)))))"
+            ".validate": "$item.matches(/^[abcds]_[a-z0-9]{2,16}$/) && newData.val() === true && (data.exists() || ($item === 's_dance' && newData.parent().parent().child('daysTop').val() >= 30) || ($item === 's_phoenix' && newData.parent().parent().child('daysTop').val() >= 60) || ($item === 's_storm' && newData.parent().parent().child('daysTop').val() >= 100) || (newData.parent().parent().child('claim').isString() && root.child('box').child($uid).child('g').child(newData.parent().parent().child('claim').val()).child('item').val() === $item && !newData.parent().parent().parent().parent().child('box').child($uid).child('g').child(newData.parent().parent().child('claim').val()).exists()) || ($item === 's_shot' && newData.parent().parent().child('road').val() >= 4) || ($item === 's_laurel' && newData.parent().parent().child('road').val() >= 6) || ($item === 's_galaxy' && newData.parent().parent().child('road').val() >= 8) || ($item === 's_sun' && newData.parent().parent().child('road').val() >= 11) || ($item === 's_legend' && newData.parent().parent().child('road').val() >= 14) || ($item === 's_flame' && newData.parent().parent().child('road').val() >= 16) || ($item === 's_break' && newData.parent().parent().child('ach/broke').val() >= 4) || ($item === 's_sage' && newData.parent().parent().child('ach/flaw').val() >= 3) || ($item === 's_world' && newData.parent().parent().child('ach/world').val() >= 1) || ($item === 's_lord' && newData.parent().parent().child('ach/titan').val() >= 1) || ($item === 's_week' && newData.parent().parent().child('day').val() === 7 && newData.parent().parent().child('gift').val() === now) || (newData.parent().parent().child('redeem').isString() && !data.parent().parent().child('used').child(newData.parent().parent().child('redeem').val()).exists() && newData.parent().parent().child('used').child(newData.parent().parent().child('redeem').val()).exists() && root.child('codes').child(newData.parent().parent().child('redeem').val()).child('item').val() === $item) || root.child('admins').child(auth.uid).val() === true || (data.parent().parent().child('oil').exists() && newData.parent().parent().child('buy').val() === $item && $item.matches(/^[abcd]_/) && newData.parent().parent().child('oil').val() <= data.parent().parent().child('oil').val() - (root.child('config/prices/i').child($item).exists() ? root.child('config/prices/i').child($item).val() : ($item.beginsWith('a_') ? (root.child('config/prices/a').exists() ? root.child('config/prices/a').val() : 40) : ($item.beginsWith('b_') ? (root.child('config/prices/b').exists() ? root.child('config/prices/b').val() : 100) : ($item.beginsWith('c_') ? (root.child('config/prices/c').exists() ? root.child('config/prices/c').val() : 250) : (root.child('config/prices/d').exists() ? root.child('config/prices/d').val() : 600)))))))"
           }
         },
         "buy": {
@@ -319,15 +324,15 @@
       }
     },
     "names": {
-      ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && query.orderByKey && query.limitToFirst <= 20",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && query.orderByKey && query.limitToFirst <= 20",
       "$n": {
-        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous'",
-        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.exists()",
+        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now))",
+        ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && !data.exists() && newData.exists()) || ((auth != null && root.child('admins').child(auth.uid).val() === true) && !newData.exists())",
         ".validate": "$n.matches(/^[a-z][a-z0-9_]{2,14}$/) && newData.val() === auth.uid && newData.parent().parent().child('users').child(auth.uid).child('user').val() === $n"
       }
     },
     "pub": {
-      ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && query.limitToLast <= 100",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && query.limitToLast <= 100",
       ".indexOn": [
         "sum",
         "best",
@@ -336,8 +341,8 @@
         "days"
       ],
       "$uid": {
-        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous'",
-        ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === $uid && root.child('users').child($uid).child('user').exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)",
+        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now))",
+        ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && auth.uid === $uid && root.child('users').child($uid).child('user').exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)",
         ".validate": "newData.hasChildren(['user', 'name', 'captain', 'cc', 'at'])",
         "user": {
           ".validate": "newData.val() === root.child('users').child($uid).child('user').val()"
@@ -391,7 +396,7 @@
     },
     "land": {
       "$cc": {
-        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && query.limitToLast <= 100",
+        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && query.limitToLast <= 100",
         ".indexOn": [
           "sum",
           "best",
@@ -400,7 +405,7 @@
           "days"
         ],
         "$uid": {
-          ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === $uid && root.child('users').child($uid).child('user').exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)",
+          ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && auth.uid === $uid && root.child('users').child($uid).child('user').exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)",
           ".validate": "newData.hasChildren(['user', 'name', 'captain', 'cc']) && root.child('users').child($uid).child('cc').val() === $cc",
           "user": {
             ".validate": "newData.val() === root.child('users').child($uid).child('user').val()"
@@ -449,29 +454,29 @@
     },
     "friends": {
       "$a": {
-        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === $a",
+        ".read": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && auth.uid === $a) || (auth != null && root.child('admins').child(auth.uid).val() === true)",
         "$b": {
-          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $a || auth.uid === $b) && (!newData.exists() || root.child('box').child(auth.uid).child('r').child((auth.uid === $a ? $b : $a)).exists())",
+          ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && (auth.uid === $a || auth.uid === $b) && (!newData.exists() || root.child('box').child(auth.uid).child('r').child((auth.uid === $a ? $b : $a)).exists())) || ((auth != null && root.child('admins').child(auth.uid).val() === true) && !newData.exists())",
           ".validate": "newData.val() === true"
         }
       }
     },
     "block": {
       "$a": {
-        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === $a",
+        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && auth.uid === $a",
         "$b": {
-          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === $a",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && auth.uid === $a",
           ".validate": "newData.val() === true"
         }
       }
     },
     "box": {
       "$uid": {
-        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === $uid",
+        ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && auth.uid === $uid",
         "r": {
           "$f": {
-            ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === $f",
-            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $uid && data.exists()) || (auth.uid === $f && $f !== $uid && !data.exists() && newData.exists() && root.child('pub').child($f).exists() && root.child('pub').child($uid).exists() && !root.child('block').child($uid).child($f).exists() && !root.child('friends').child($uid).child($f).exists()))",
+            ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && auth.uid === $f",
+            ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && ((auth.uid === $uid && data.exists()) || (auth.uid === $f && $f !== $uid && !data.exists() && newData.exists() && root.child('pub').child($f).exists() && root.child('pub').child($uid).exists() && !root.child('block').child($uid).child($f).exists() && !root.child('friends').child($uid).child($f).exists()))) || ((auth != null && root.child('admins').child(auth.uid).val() === true) && !newData.exists())",
             ".validate": "newData.hasChild('at')",
             "at": {
               ".validate": "newData.val() === now || newData.val() === data.val()"
@@ -489,7 +494,7 @@
         },
         "c": {
           "$f": {
-            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $uid && !newData.exists()) || (auth.uid === $f && newData.exists() && (root.child('friends').child($uid).child(auth.uid).exists() && !root.child('block').child($uid).child(auth.uid).exists() && !root.child('block').child(auth.uid).child($uid).exists())))",
+            ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && ((auth.uid === $uid && !newData.exists()) || (auth.uid === $f && newData.exists() && (root.child('friends').child($uid).child(auth.uid).exists() && !root.child('block').child($uid).child(auth.uid).exists() && !root.child('block').child(auth.uid).child($uid).exists())))) || ((auth != null && root.child('admins').child(auth.uid).val() === true) && !newData.exists())",
             ".validate": "newData.hasChildren(['n', 'at', 't'])",
             "n": {
               ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() === (data.exists() ? data.val() : 0) + 1"
@@ -507,7 +512,7 @@
         },
         "i": {
           "$f": {
-            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $uid && !newData.exists()) || (auth.uid === $f && newData.exists() && (root.child('friends').child($uid).child(auth.uid).exists() && !root.child('block').child($uid).child(auth.uid).exists() && !root.child('block').child(auth.uid).child($uid).exists())))",
+            ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && ((auth.uid === $uid && !newData.exists()) || (auth.uid === $f && newData.exists() && (root.child('friends').child($uid).child(auth.uid).exists() && !root.child('block').child($uid).child(auth.uid).exists() && !root.child('block').child(auth.uid).child($uid).exists())))) || ((auth != null && root.child('admins').child(auth.uid).val() === true) && !newData.exists())",
             ".validate": "newData.hasChildren(['c', 'at'])",
             "c": {
               ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]{5}$/)"
@@ -522,8 +527,8 @@
         },
         "g": {
           "$g": {
-            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $uid && data.exists() && !newData.exists() && newData.parent().parent().parent().parent().child('users').child($uid).child('claim').val() === $g) || (!data.exists() && newData.exists() && (root.child('friends').child($uid).child(auth.uid).exists() && !root.child('block').child($uid).child(auth.uid).exists() && !root.child('block').child(auth.uid).child($uid).exists()) && newData.parent().parent().parent().parent().child('users').child(auth.uid).child('sent').val() === $g && root.child('users').child(auth.uid).child('sent').val() !== $g))",
-            ".validate": "$g.matches(/^[a-z0-9]{12}$/) && newData.hasChildren(['f', 'n', 'v', 'at']) && newData.child('n').val() + newData.child('v').val() > 0 && newData.parent().parent().parent().parent().child('users').child(auth.uid).child('oil').val() <= root.child('users').child(auth.uid).child('oil').val() - newData.child('n').val() - newData.child('v').val() && newData.parent().parent().parent().parent().child('users').child(auth.uid).child('buy').val() === root.child('users').child(auth.uid).child('buy').val() && (newData.child('item').exists() ? (newData.child('n').val() === 0 && newData.child('item').val().matches(/^[abcd]_[a-z0-9]{2,16}$/) && newData.child('v').val() === (newData.child('item').val().beginsWith('a_') ? (root.child('config/prices/a').exists() ? root.child('config/prices/a').val() : 40) : (newData.child('item').val().beginsWith('b_') ? (root.child('config/prices/b').exists() ? root.child('config/prices/b').val() : 100) : (newData.child('item').val().beginsWith('c_') ? (root.child('config/prices/c').exists() ? root.child('config/prices/c').val() : 250) : (root.child('config/prices/d').exists() ? root.child('config/prices/d').val() : 600))))) : newData.child('v').val() === 0)",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && ((auth.uid === $uid && data.exists() && !newData.exists() && newData.parent().parent().parent().parent().child('users').child($uid).child('claim').val() === $g) || (!data.exists() && newData.exists() && (root.child('friends').child($uid).child(auth.uid).exists() && !root.child('block').child($uid).child(auth.uid).exists() && !root.child('block').child(auth.uid).child($uid).exists()) && newData.parent().parent().parent().parent().child('users').child(auth.uid).child('sent').val() === $g && root.child('users').child(auth.uid).child('sent').val() !== $g))",
+            ".validate": "$g.matches(/^[a-z0-9]{12}$/) && newData.hasChildren(['f', 'n', 'v', 'at']) && newData.child('n').val() + newData.child('v').val() > 0 && newData.parent().parent().parent().parent().child('users').child(auth.uid).child('oil').val() <= root.child('users').child(auth.uid).child('oil').val() - newData.child('n').val() - newData.child('v').val() && newData.parent().parent().parent().parent().child('users').child(auth.uid).child('buy').val() === root.child('users').child(auth.uid).child('buy').val() && (newData.child('item').exists() ? (newData.child('n').val() === 0 && newData.child('item').val().matches(/^[abcd]_[a-z0-9]{2,16}$/) && newData.child('v').val() === (root.child('config/prices/i').child(newData.child('item').val()).exists() ? root.child('config/prices/i').child(newData.child('item').val()).val() : (newData.child('item').val().beginsWith('a_') ? (root.child('config/prices/a').exists() ? root.child('config/prices/a').val() : 40) : (newData.child('item').val().beginsWith('b_') ? (root.child('config/prices/b').exists() ? root.child('config/prices/b').val() : 100) : (newData.child('item').val().beginsWith('c_') ? (root.child('config/prices/c').exists() ? root.child('config/prices/c').val() : 250) : (root.child('config/prices/d').exists() ? root.child('config/prices/d').val() : 600)))))) : newData.child('v').val() === 0)",
             "f": {
               ".validate": "newData.val() === auth.uid"
             },
@@ -546,17 +551,18 @@
         },
         "$other": {
           ".validate": false
-        }
+        },
+        ".write": "((auth != null && root.child('admins').child(auth.uid).val() === true) && !newData.exists())"
       }
     },
     "chat": {
       "$a": {
         "$b": {
-          ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $a || auth.uid === $b)",
+          ".read": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && (auth.uid === $a || auth.uid === $b)) || ((auth != null && root.child('admins').child(auth.uid).val() === true) && (root.child('report').child($a + '_' + $b).exists() || root.child('report').child($b + '_' + $a).exists()))",
           ".validate": "$a < $b",
           "m": {
             "$m": {
-              ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $a || auth.uid === $b) && !data.exists() && newData.exists() && (root.child('friends').child($a).child($b).exists() && !root.child('block').child($a).child($b).exists() && !root.child('block').child($b).child($a).exists())",
+              ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && (auth.uid === $a || auth.uid === $b) && !data.exists() && newData.exists() && (root.child('friends').child($a).child($b).exists() && !root.child('block').child($a).child($b).exists() && !root.child('block').child($b).child($a).exists())",
               ".validate": "newData.hasChildren(['f', 't', 'at']) && newData.parent().parent().child('l').child(auth.uid).child('k').val() === $m && newData.parent().parent().child('l').child(auth.uid).child('at').val() === now",
               "f": {
                 ".validate": "newData.val() === auth.uid"
@@ -574,7 +580,7 @@
           },
           "l": {
             "$u": {
-              ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $a || auth.uid === $b) && auth.uid === $u && newData.exists()",
+              ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && (auth.uid === $a || auth.uid === $b) && auth.uid === $u && newData.exists()",
               ".validate": "newData.hasChildren(['at', 'k'])",
               "at": {
                 ".validate": "newData.val() === now && (!data.exists() || data.val() < now - 600)"
@@ -588,7 +594,7 @@
             }
           },
           "s": {
-            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $a || auth.uid === $b) && newData.exists()",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && (auth.uid === $a || auth.uid === $b) && newData.exists()",
             "a": {
               ".validate": "newData.isNumber() && newData.val() % 1 === 0 && (newData.val() === data.val() || (auth.uid === $a && newData.val() === (now - now % 86400000) / 86400000 && newData.parent().parent().child('l').child($a).child('at').val() === now))"
             },
@@ -607,14 +613,15 @@
           },
           "$other": {
             ".validate": false
-          }
+          },
+          ".write": "((auth != null && root.child('admins').child(auth.uid).val() === true) && !newData.exists())"
         }
       }
     },
     "report": {
       ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
       "$r": {
-        ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)",
+        ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && !data.exists() && newData.exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)",
         ".validate": "newData.hasChildren(['f', 'u', 't', 'at']) && $r === newData.child('f').val() + '_' + newData.child('u').val()",
         "f": {
           ".validate": "newData.val() === auth.uid"
@@ -630,6 +637,48 @@
         },
         "$other": {
           ".validate": false
+        }
+      }
+    },
+    "ban": {
+      ".read": "(auth != null && root.child('admins').child(auth.uid).val() === true)",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "(auth != null && root.child('admins').child(auth.uid).val() === true)",
+        ".validate": "newData.hasChildren(['at', 'until']) && !root.child('admins').child($uid).exists()",
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "until": {
+          ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() > now)"
+        },
+        "why": {
+          ".validate": "newData.isString() && newData.val().length < 121"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "talks": {
+      "$u": {
+        ".read": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && auth.uid === $u) || (auth != null && root.child('admins').child(auth.uid).val() === true)",
+        ".write": "((auth != null && root.child('admins').child(auth.uid).val() === true) && !newData.exists())",
+        "$f": {
+          ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!root.child('ban').child(auth.uid).exists() || (root.child('ban').child(auth.uid).child('until').val() !== 0 && root.child('ban').child(auth.uid).child('until').val() <= now)) && (auth.uid === $u || (auth.uid === $f && (root.child('friends').child($u).child($f).exists() && !root.child('block').child($u).child($f).exists() && !root.child('block').child($f).child($u).exists())))) || ((auth != null && root.child('admins').child(auth.uid).val() === true) && !newData.exists())",
+          ".validate": "newData.hasChildren(['at', 't', 'm'])",
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "t": {
+            ".validate": "newData.isString() && newData.val().length < 130"
+          },
+          "m": {
+            ".validate": "newData.val() === (auth.uid === $u)"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     }
