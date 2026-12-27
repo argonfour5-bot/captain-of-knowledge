@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Profile } from '../net/account'
-import type { Board, Box, Card, Msg, Report, Tie } from '../net/social'
+import type { Board, Box, Card, Chat, Msg, Tie } from '../net/social'
 import { t, type Key } from '../i18n/ar'
 import { live } from '../live'
 import { levelOf } from '../levels'
@@ -51,12 +51,14 @@ export function Ident({ p, change }: { p: Profile; change: (p: Profile) => void 
   return <section className="ident"><h2 dir="ltr">@{p.user} <Flag cc={p.cc!} /></h2><p>{t('userStays')}</p>{soon ? <p className="tip">{t('ccSoon')}</p> : <><Country id="mycc" value={cc} set={setCc} /><button className="ghost" disabled={!cc || cc === p.cc} onClick={() => void go()}>{t('keep')}</button></>}{msg && <p role="status">{t(msg)}</p>}</section>
 }
 
+/** Today shows the hour, before that the day. */
+const when = (at: number) => { const d = new Date(at), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' }) : now.getTime() - at < 172800000 && new Date(now.getTime() - 86400000).toDateString() === d.toDateString() ? t('yesterday') : d.toLocaleDateString('ar', { day: 'numeric', month: 'numeric' }) }
 const Row = ({ c, open, side, extra }: { c: Card; open: () => void; side?: React.ReactNode; extra?: React.ReactNode }) => <li className="prow"><button className="pmain" onClick={open}><span className="pface"><Captain c={c.captain} look={c.look} />{here(c) && <i className="ondot" />}</span><span className="pname"><b>{c.name} <Flag cc={c.cc} />{extra}</b><small dir="ltr">@{c.user}</small><small>{here(c) ? t(c.on === 'play' ? 'onPlay' : 'onNow') : ago(c.at)}</small></span></button>{side}</li>
 
 interface Acts { me: Profile; took: (p: Profile) => void; call: (id: string) => void }
 /** One player: numbers, and what I may do with him. */
-export function CardView({ c, me, took, call, write, changed, close }: Acts & { c: Card; write?: () => void; changed?: () => void; close: () => void }) {
-  const [tie, setTie] = useState<Tie | null>(null), [text, setText] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState<Key | null>(null), [more, setMore] = useState<'gift' | 'report' | 'block' | null>(null), mine = c.user === me.user
+export function CardView({ c, me, took, call, write, changed, close, start }: Acts & { start?: 'report'; c: Card; write?: () => void; changed?: () => void; close: () => void }) {
+  const [tie, setTie] = useState<Tie | null>(null), [text, setText] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState<Key | null>(null), [more, setMore] = useState<'gift' | 'report' | 'block' | null>(start ?? null), mine = c.user === me.user
   useEffect(() => { let on = true; if (!mine) api().then(a => a.tie(c.id)).then(x => { if (on) setTie(x) }, () => { if (on) setMsg('netFail') }); return () => { on = false } }, [])
   const act = async (f: (a: typeof import('../net/social')) => Promise<unknown>, next: Tie, ok: Key) => { wake(); setBusy(true); setMsg(null); try { await f(await api()); setTie(next); setMsg(ok); setMore(null); play('tap'); changed?.() } catch { setMsg('saveFail') } setBusy(false) }
   return <Dialog title={c.name} close={close}>
@@ -72,7 +74,7 @@ export function CardView({ c, me, took, call, write, changed, close }: Acts & { 
     {tie === 'blocked' && <button className="ghost" disabled={busy} onClick={() => void act(a => a.unblock(c.id), 'none', 'saved')}>{t('unblock')}</button>}
     {!mine && tie && tie !== 'blocked' && <div className="foot">{tie === 'friend' && <button className="link" disabled={busy} onClick={() => void act(a => a.unfriend(c.id), 'none', 'saved')}>{t('unfriend')}</button>}<button className="link" onClick={() => setMore('block')}>{t('block')}</button><button className="link" onClick={() => setMore('report')}>{t('report')}</button></div>}
     {more === 'block' && <div className="two"><button className="big hot" disabled={busy} onClick={() => void act(a => a.block(c.id), 'blocked', 'saved')}>{t('blockSure')}</button><button className="ghost" onClick={() => setMore(null)}>{t('cancel')}</button></div>}
-    {more === 'report' && <form className="login" onSubmit={e => { e.preventDefault(); void act(a => a.report(c.id, text), tie!, 'reported') }}><label className="field">{t('reportWhy')}<input id="why" value={text} maxLength={100} onChange={e => setText(e.target.value)} /></label><button className="big" disabled={busy || !text.trim()}>{t('report')}</button></form>}
+    {more === 'report' && <form className="login" onSubmit={e => { e.preventDefault(); void act(a => a.report(c.id, text), tie!, 'reported') }}><label className="field">{t('reportWhy')}<input id="why" value={text} maxLength={100} onChange={e => setText(e.target.value)} /></label><small>{t('reportSee')}</small><button className="big" disabled={busy || !text.trim()}>{t('report')}</button></form>}
   </Dialog>
 }
 /** A gift from my own oil: oil, or a thing from the shop. */
@@ -87,12 +89,12 @@ function Give({ c, me, took }: { c: Card; me: Profile; took: (p: Profile) => voi
 }
 
 /** A conversation of two friends: words and emotes, nothing else. */
-function Talk({ c, faces, back, card }: { c: Card; faces: string[]; back: () => void; card: () => void }) {
+function Talk({ c, faces, back, card, tell }: { tell: () => void; c: Card; faces: string[]; back: () => void; card: () => void }) {
   const [list, setList] = useState<Msg[] | null>(null), [fire, setFire] = useState(0), [text, setText] = useState(''), [err, setErr] = useState<Key | null>(null), [show, setShow] = useState(false), line = useRef<{ stop: () => void; send: (s: string) => Promise<void> } | null>(null), end = useRef<HTMLDivElement>(null), last = useRef(0)
   useEffect(() => { let on = true; api().then(a => { if (on) line.current = a.chat(c.id, (l, f) => { setList(l); setFire(f) }, () => setErr('netFail')) }, () => setErr('netFail')); return () => { on = false; line.current?.stop() } }, [])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); const m = list?.[list.length - 1]; if (m && !m.mine && last.current) play('chat'); last.current = list?.length ?? 0 }, [list?.[list.length - 1]?.id])
   const send = async (s: string) => { if (!s.trim() || !line.current) return; wake(); setErr(null); setText(''); setShow(false); try { await line.current.send(s) } catch { setErr('msgFail'); if (!emoteOf(s)) setText(s) } }
-  return <main className="room talk"><header><button className="icon" aria-label={t('back')} onClick={back}><Icon d="M9 5l7 7-7 7" /></button><button className="pmain" onClick={card}><span className="pface"><Captain c={c.captain} look={c.look} />{here(c) && <i className="ondot" />}</span><span className="pname"><b>{c.name} <Flame n={fire} label={t('chatFire', { n: fire })} /></b><small>{here(c) ? t(c.on === 'play' ? 'onPlay' : 'onNow') : ago(c.at)}</small></span></button></header>
+  return <main className="room talk"><header><button className="icon" aria-label={t('back')} onClick={back}><Icon d="M9 5l7 7-7 7" /></button><button className="pmain" onClick={card}><span className="pface"><Captain c={c.captain} look={c.look} />{here(c) && <i className="ondot" />}</span><span className="pname"><b>{c.name} <Flame n={fire} label={t('chatFire', { n: fire })} /></b><small>{here(c) ? t(c.on === 'play' ? 'onPlay' : 'onNow') : ago(c.at)}</small></span></button><button className="icon" aria-label={t('report')} title={t('report')} onClick={tell}><Icon d="M5 21V4h11l-2 4 2 4H5" /></button></header>
     <div className="msgs" role="log">{!list && !err && <p>{t('connecting')}</p>}{list && !list.length && <p>{t('talkEmpty')}</p>}{list?.map((m, i) => { const f = emoteOf(m.text), d = new Date(m.at), p = list[i - 1], fresh = !p || new Date(p.at).toDateString() !== d.toDateString(); return <div key={m.id} className={m.mine ? 'mine' : ''}>{fresh && <time>{d.toLocaleDateString('ar', { day: 'numeric', month: 'long' })}</time>}<span className={f ? 'face' : ''} dir="auto">{f ? <Emote id={f} /> : m.text}</span></div> })}<div ref={end} /></div>
     <footer>{err && <p className="oops" role="alert">{t(err)}</p>}{fire === 0 && <p className="tip">{t('fireHow')}</p>}
       {show && <div className="facebar">{faces.map(f => <button key={f} aria-label={itemName(f)} onClick={() => void send(emoteText(f))}><Emote id={f} /></button>)}</div>}
@@ -102,21 +104,25 @@ function Talk({ c, faces, back, card }: { c: Card; faces: string[]; back: () => 
 
 /** Friends, search and requests. */
 export function People({ me, took, call, box, faces, back, seen }: Acts & { box: Box; faces: string[]; back: () => void; seen: (b: Box) => void }) {
-  const [tab, setTab] = useState<'pals' | 'find' | 'asks'>(box.asks.length ? 'asks' : 'pals'), [list, setList] = useState<Card[] | null>(null), [fires, setFires] = useState<Record<string, number>>({}), [asks, setAsks] = useState<Card[]>([]), [q, setQ] = useState(''), [hits, setHits] = useState<Card[] | null>(null), [err, setErr] = useState(false), [open, setOpen] = useState<Card | null>(null), [talk, setTalk] = useState<Card | null>(null), [busy, setBusy] = useState(false)
-  const load = () => { api().then(async a => { const f = await a.friends(); setList(f); setErr(false); setFires(await a.fires(f.map(x => x.id))) }).catch(() => setErr(true)) }
+  const [tab, setTab] = useState<'talks' | 'pals' | 'find' | 'asks'>(!live().features.messages ? 'pals' : 'talks'), [rows, setRows] = useState<Chat[] | null>(null), [tell, setTell] = useState(false), [list, setList] = useState<Card[] | null>(null), [fires, setFires] = useState<Record<string, number>>({}), [asks, setAsks] = useState<Card[]>([]), [q, setQ] = useState(''), [hits, setHits] = useState<Card[] | null>(null), [err, setErr] = useState(false), [open, setOpen] = useState<Card | null>(null), [talk, setTalk] = useState<Card | null>(null), [busy, setBusy] = useState(false)
+  const load = () => { api().then(async a => { const f = await a.friends(); setList(f); setErr(false); const ids = f.map(x => x.id); setRows(await a.talks(ids)); setFires(await a.fires(ids)) }).catch(() => setErr(true)) }
   useEffect(() => { load(); const i = setInterval(() => { if (document.visibilityState === 'visible') load() }, 45000); return () => clearInterval(i) }, [])
   const ids = box.asks.map(x => x.id).join()
   useEffect(() => { if (!ids) return setAsks([]); api().then(a => a.cardsOf(ids.split(','))).then(setAsks, () => {}) }, [ids])
+  // A new message moves its conversation to the top at once.
+  const news = Object.entries(box.chats).map(([id, x]) => id + x.at).join()
+  useEffect(() => { if (news && list) load() }, [news])
   const search = async () => { wake(); setBusy(true); setHits(null); try { setHits(await (await api()).find(q)) } catch { setErr(true) } setBusy(false) }
   const answer = async (id: string, yes: boolean) => { wake(); setBusy(true); try { const a = await api(); await (yes ? a.accept(id) : a.refuse(id)); seen({ ...box, asks: box.asks.filter(x => x.id !== id) }); if (yes) { play('join'); load() } } catch { setErr(true) } setBusy(false) }
-  const write = (c: Card) => { play('tap'); setOpen(null); setTalk(c); const chats = { ...box.chats }; delete chats[c.id]; seen({ ...box, chats }) }
+  const write = (c: Card) => { play('tap'); setOpen(null); setTell(false); setTalk(c); const chats = { ...box.chats }; delete chats[c.id]; seen({ ...box, chats }) }
   const order = [...(list ?? [])].sort((a, b) => +!!box.chats[b.id] - +!!box.chats[a.id])
-  const view = open && <CardView key={open.id} c={open} me={me} took={took} call={call} write={() => write(open)} changed={load} close={() => setOpen(null)} />
-  if (talk) return <><Talk key={talk.id} c={talk} faces={faces} card={() => setOpen(talk)} back={() => { setTalk(null); const chats = { ...box.chats }; delete chats[talk.id]; seen({ ...box, chats }); load() }} />{view}</>
+  const view = open && <CardView key={open.id + tell} start={tell ? 'report' : undefined} c={open} me={me} took={took} call={call} write={() => write(open)} changed={load} close={() => { setOpen(null); setTell(false) }} />
+  if (talk) return <><Talk key={talk.id} c={talk} faces={faces} card={() => setOpen(talk)} tell={() => { setTell(true); setOpen(talk) }} back={() => { setTalk(null); const chats = { ...box.chats }; delete chats[talk.id]; seen({ ...box, chats }); load() }} />{view}</>
   return <main className="room pals"><header><h1>{t('myFriends')}</h1><button className="ghost" onClick={back}>{t('menu')}</button></header>
     <p className="mineuser">{t('yourUser')} <b dir="ltr">@{me.user}</b></p>
-    <div className="seg two2" role="tablist">{(['pals', 'find', 'asks'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} onClick={() => { play('tap'); setTab(k) }}>{t(`pt_${k}`)}{k === 'asks' && box.asks.length > 0 && <i className="dot" />}</button>)}</div>
+    <div className="seg two2" role="tablist">{(['talks', 'pals', 'find', 'asks'] as const).filter(k => k !== 'talks' || live().features.messages).map(k => <button key={k} role="tab" aria-selected={tab === k} onClick={() => { play('tap'); setTab(k) }}>{t(`pt_${k}`)}{((k === 'asks' && box.asks.length > 0) || (k === 'talks' && Object.keys(box.chats).length > 0)) && <i className="dot new" />}</button>)}</div>
     {err && <p className="oops" role="alert">{t('netFail')} <button className="link" onClick={load}>{t('retry')}</button></p>}
+    {tab === 'talks' && (!rows ? !err && <p>{t('connecting')}</p> : !rows.length ? <p className="cta">{t('noTalks')}</p> : <ul className="plist tlist">{rows.map(({ card: c, at, text, mine }) => { const n = box.chats[c.id]?.n ?? 0; return <li key={c.id}><button className={`pmain${n ? ' fresh' : ''}`} onClick={() => write(c)}><span className="pface"><Captain c={c.captain} look={c.look} />{here(c) && <i className="ondot" />}</span><span className="pname"><b>{c.name} <Flame n={fires[c.id] ?? 0} /></b><small dir="auto">{mine && `${t('you')}: `}{emoteOf(text) ? t('emoteWord', { n: itemName(emoteOf(text)!) }) : text}</small></span><span className="twhen"><time>{when(at)}</time>{n > 0 && <i className="count green">{Math.min(99, n)}</i>}</span></button></li> })}</ul>)}
     {tab === 'pals' && (!list ? !err && <p>{t('connecting')}</p> : !list.length ? <p className="cta">{t('noFriends')}</p> : <ul className="plist">{order.map(c => { const m = box.chats[c.id]; return <Row key={c.id} c={c} open={() => setOpen(c)} extra={<Flame n={fires[c.id] ?? 0} />} side={<span className="pside">{live().features.messages && <button className="icon" aria-label={t('write')} onClick={() => write(c)}><Icon d="M4 5h16v11H10l-5 4v-4H4ZM8 9h8M8 12h5" />{m && <i className="count">{Math.min(99, m.n)}</i>}</button>}{here(c) && c.on !== 'play' && <button className="take" onClick={() => call(c.id)}>{t('callShort')}</button>}</span>} /> })}</ul>)}
     {tab === 'find' && <><form className="search" onSubmit={e => { e.preventDefault(); void search() }}><input id="finduser" dir="ltr" value={q} maxLength={16} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="@username" aria-label={t('userName')} onChange={e => setQ(e.target.value)} /><button className="big" disabled={busy || q.replace('@', '').length < 2}>{t('searchGo')}</button></form>{busy && <p>{t('connecting')}</p>}{hits && (hits.length ? <ul className="plist">{hits.map(c => <Row key={c.id} c={c} open={() => setOpen(c)} />)}</ul> : <p className="cta">{t('noHits')}</p>)}</>}
     {tab === 'asks' && (!box.asks.length ? <p className="cta">{t('noAsks')}</p> : <ul className="plist">{asks.map(c => { const x = box.asks.find(k => k.id === c.id); return x && <Row key={c.id} c={c} open={() => setOpen(c)} side={<div className="askbox">{x.text && <p dir="auto">«{x.text}»</p>}<div className="two"><button className="big" disabled={busy} onClick={() => void answer(c.id, true)}>{t('accept')}</button><button className="ghost" disabled={busy} onClick={() => void answer(c.id, false)}>{t('refuse')}</button></div></div>} /> })}</ul>)}
@@ -151,11 +157,4 @@ export function Tops({ me, took, call, back }: Acts & { back: () => void }) {
     {list && pos < 0 && <p className="tip">{mine > 0 ? t('notInTop', { n: big(mine) }) : t('noTopYet')}</p>}<p className="tip">{t('topNote')}</p>
     {open && <CardView key={open.id} c={open} me={me} took={took} call={call} close={() => setOpen(null)} />}
   </main>
-}
-/** For the owner: what players reported. */
-export function Reports() {
-  const [list, setList] = useState<Report[] | null>(null), [who, setWho] = useState<Record<string, Card>>({}), [err, setErr] = useState(false)
-  const load = () => { api().then(async a => { const r = await a.reports(); setList(r); const c = await a.cardsOf([...new Set(r.flatMap(x => [x.from, x.about]))].slice(0, 60)); setWho(Object.fromEntries(c.map(x => [x.id, x]))) }).catch(() => setErr(true)) }
-  const tag = (id: string) => (who[id] ? `${who[id].name} @${who[id].user}` : id.slice(0, 6))
-  return <details className="all" onToggle={e => { if (e.currentTarget.open && !list) load() }}><summary>{t('reports')}{list && ` (${list.length})`}</summary>{err && <p className="oops">{t('netFail')}</p>}{list && !list.length && <p>{t('noReports')}</p>}<ul className="people">{list?.map(r => <li key={r.id}><p><b>{tag(r.about)}</b>: {r.text}</p><small>{t('reportBy', { p: tag(r.from) })}</small><button className="link" onClick={() => void api().then(a => a.dropReport(r.id)).then(() => setList(l => l!.filter(x => x.id !== r.id)), () => setErr(true))}>{t('reportDone')}</button></li>)}</ul></details>
 }

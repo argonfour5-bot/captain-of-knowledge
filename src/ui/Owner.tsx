@@ -3,11 +3,10 @@ import { CATEGORIES, type Category, type Choice, type Estimate } from '../engine
 import { KEYS, ar, t, type Key } from '../i18n/ar'
 import { COLOR_DEFAULTS, FEATURES, GROUPS, LISTS, RULES, normalize, question, setLive, useLive, type ListName, type Live, type Rule, type SoundKey } from '../live'
 import { BANK } from '../questions/ar'
-import { Icon } from './art'
+import { Drop, Icon } from './art'
 import { Players } from './Players'
 import { Codes } from './Codes'
-import { FREE, ITEMS, SHELVES, itemName, price } from '../shop'
-import { Reports } from './People'
+import { EARNED, FREE, ITEMS, SHELVES, itemName } from '../shop'
 import { SOUND_NAMES, play, refreshSea, wake } from './sound'
 
 const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'shop', 'switches', 'players', 'codes'] as const
@@ -30,7 +29,7 @@ export function Owner({ save, back, local, extra }: { extra?: React.ReactNode; s
     {tab === 'texts' && <Texts live={live} put={put} />}
     {tab === 'look' && <Look live={live} put={put} />}
     {tab === 'shop' && <Goods live={live} put={put} />}
-    {tab === 'players' && <><Players />{!local && <Reports />}</>}{tab === 'codes' && <Codes />}
+    {tab === 'players' && <Players />}{tab === 'codes' && <Codes />}
     {tab === 'switches' && <section>{FEATURES.map(k => <Switch key={k} label={t(`f_${k}` as Key)} on={live.features[k]} set={v => put({ features: { ...live.features, [k]: v } })} />)}{extra}</section>}
     <footer>
       {msg && <p role="status">{t(msg)}</p>}
@@ -94,7 +93,8 @@ function Look({ live, put }: Part) {
 }
 /** What the shop shows. Hiding an item never takes it from the players who bought it. */
 function Goods({ live, put }: Part) {
-  return <section><p className="hint">{t('shopOwner')}</p>{SHELVES.map(s => { const all = ITEMS.filter(i => i.shelf === s && !FREE.includes(i.id)), off = live.shopOff; return <details key={s}><summary>{t(`sh_${s}` as Key)} <b>{all.filter(i => !off.includes(i.id)).length}</b></summary>{all.map(i => <Switch key={i.id} label={`${itemName(i.id)} · ${price(i.id)}`} on={!off.includes(i.id)} set={v => put({ shopOff: v ? off.filter(x => x !== i.id) : [...off, i.id] })} />)}</details> })}</section>
+  const stepOf = (id: string) => ({ a: live.rules.priceA, b: live.rules.priceB, c: live.rules.priceC, d: live.rules.priceD } as Record<string, number>)[id[0]] ?? 0
+  return <section><p className="hint">{t('shopOwner')}</p>{SHELVES.map(s => { const all = ITEMS.filter(i => i.shelf === s && !FREE.includes(i.id)), off = live.shopOff; return <details key={s}><summary>{t(`sh_${s}` as Key)} <b>{all.filter(i => !off.includes(i.id)).length}</b></summary>{all.map(i => { const own = live.prices[i.id], step = stepOf(i.id), set = (v?: number) => { const x = { ...live.prices }; if (v && v !== step) x[i.id] = v; else delete x[i.id]; put({ prices: x }) }; return <div key={i.id} className={`ware${own ? ' own' : ''}`}><Switch label={itemName(i.id)} on={!off.includes(i.id)} set={v => put({ shopOff: v ? off.filter(x => x !== i.id) : [...off, i.id] })} />{!EARNED.includes(i.id) && <span><Drop /><input key={own ?? step} inputMode="numeric" aria-label={t('ownPrice', { n: itemName(i.id) })} defaultValue={own ?? step} onFocus={e => e.target.select()} onBlur={e => { const v = Math.min(100000, +e.target.value.replace(/\D/g, '')); if (v !== (own ?? step)) set(v) }} />{own && <button className="link" onClick={() => set()}>{t('stepPrice', { n: step })}</button>}</span>}</div> })}</details> })}</section>
 }
 type Draft = { id: string; type: 'mcq' | 'est'; cat: Category; diff: number; text: string; right: string; w1: string; w2: string; w3: string; answer: string; unit: string; fact: string; from?: string }
 const blank = (): Draft => ({ id: `x-${Date.now().toString(36)}`, type: 'mcq', cat: 'geo', diff: 2, text: '', right: '', w1: '', w2: '', w3: '', answer: '', unit: '', fact: '' })

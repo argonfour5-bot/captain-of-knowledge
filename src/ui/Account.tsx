@@ -23,9 +23,9 @@ const errOf = (e: unknown): Key | null => {
 /** Sign in. Google on the web; mail and password everywhere, because Google refuses its window inside apps. */
 export function SignIn({ first, done, guest, back }: { first: First; done: (p: Profile) => void; guest?: () => void; back?: () => void }) {
   const [api, setApi] = useState<Api | null>(null), [mail, setMail] = useState(''), [pass, setPass] = useState(''), [make, setMake] = useState(false), [err, setErr] = useState<Key | null>(null), [note, setNote] = useState<Key | null>(null), [busy, setBusy] = useState(true)
-  const load = () => { setBusy(true); setErr(null); import('../net/account').then(async a => { setApi(a); const p = await a.current(first, true); if (p) done(p) }).catch(() => setErr('netFail')).finally(() => setBusy(false)) }
+  const load = () => { setBusy(true); setErr(null); import('../net/account').then(async a => { setApi(a); const p = await a.current(first, true); if (p) done(p) }).catch(e => setErr(e?.message === 'banned' ? 'errBanned' : 'netFail')).finally(() => setBusy(false)) }
   useEffect(load, [])
-  const run = async (f: () => Promise<Profile>) => { wake(); setBusy(true); setErr(null); setNote(null); try { done(await f()) } catch (e) { setErr(errOf(e)) } setBusy(false) }
+  const run = async (f: () => Promise<Profile>) => { wake(); setBusy(true); setErr(null); setNote(null); try { done(await f()) } catch (e) { setErr((e as Error)?.message === 'banned' ? 'errBanned' : errOf(e)) } setBusy(false) }
   const forgot = async () => { if (!mail) return setErr('badMail'); setErr(null); try { await api!.reset(mail.trim()) } catch (e) { const k = errOf(e); if (k !== 'badLogin') return setErr(k) } setNote('resetSent') }
   return <main className="room sign"><header><h1>{t('title')}</h1>{back && <button className="ghost" onClick={back}>{t('menu')}</button>}</header>
     <div className="faces" aria-hidden="true">{[0, 1, 2, 3].map(c => <Captain key={c} c={c} />)}</div>

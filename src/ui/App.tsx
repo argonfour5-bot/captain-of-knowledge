@@ -32,7 +32,8 @@ import { APK_URL, HOME_URL, inApp, onBack } from './native'
 import { Owner } from './Owner'
 import { OwnerGate } from './OwnerGate'
 import { Me, SignIn, Stake } from './Account'
-import type { Change, Profile } from '../net/account'
+import type { Ban, Change, Profile } from '../net/account'
+import { Closed } from './Judge'
 import { FIREBASE } from '../net/project'
 import { Shop } from './Shop'
 import { levelGift, levelOf } from '../levels'
@@ -106,11 +107,12 @@ export function App() {
     if (p.ref) { const r = await a.newPals(); if (r.names.length) { took(r.p); win(...r.names.map(x => ({ title: t('palCame', { p: x }), n: r.n, msg: t('palThanks'), box: true }))) } }
   }
   const first = { name: save.name.trim(), captain: save.captain, xp: save.xp, games: save.games, wins: save.wins }
-  const signedOut = () => { setMe(null); setPage(null); setBet(0); put({ signed: false, oil: undefined, look: undefined, pic: undefined, xp: 0, games: 0, wins: 0 }) }
+  const [shut, setShut] = useState<Ban | null>(null)
+  const signedOut = () => { setShut(null); setMe(null); setPage(null); setBet(0); put({ signed: false, oil: undefined, look: undefined, pic: undefined, xp: 0, games: 0, wins: 0 }) }
   useEffect(() => {
     if (OWNER_PREVIEW || !save.signed) return
     let on = true
-    const f = () => import('../net/account').then(async a => { const p = await a.current(first); if (!on) return; if (!p) return signedOut(); took(p); const q = await a.deliver(); if (on && q) took(q); if (on) await pals(a, q ?? p); if (on) took(await a.touch()) }).catch(() => { /* offline: the copy is shown */ })
+    const f = () => import('../net/account').then(async a => { const p = await a.current(first); if (!on) return; if (!p) return signedOut(); took(p); const q = await a.deliver(); if (on && q) took(q); if (on) await pals(a, q ?? p); if (on) { setShut(null); took(await a.touch()) } }).catch(e => { if (on && e?.message === 'banned') setShut(e.ban) /* else offline: the copy is shown */ })
     // Coming back to the game after a while: a gift may be waiting.
     let last = Date.now()
     const back = () => { if (document.visibilityState === 'visible' && Date.now() - last > 60000 && !game.current && !room.current) { last = Date.now(); void f() } }
@@ -189,7 +191,7 @@ export function App() {
   useEffect(() => {
     if (!social || !me?.user) return
     let on = true
-    const f = () => { if (document.visibilityState === 'visible') import('../net/social').then(a => a.beat(busyNow ? 'play' : 'home')).then(b => { if (on) setBox(b) }, () => { /* offline */ }) }
+    const f = () => { if (document.visibilityState === 'visible') import('../net/social').then(a => a.beat(busyNow ? 'play' : 'home')).then(b => { if (on) setBox(b) }, e => { if (on && String(e?.code ?? e).includes('PERMISSION')) import('../net/account').then(a => a.banned()).then(b => { if (on && b) setShut(b) }, () => { /* offline */ }) }) }
     const first = setTimeout(f, 2500), i = setInterval(f, busyNow ? 60000 : 20000); document.addEventListener('visibilitychange', f)
     return () => { on = false; clearTimeout(first); clearInterval(i); document.removeEventListener('visibilitychange', f) }
   }, [social, me?.user, busyNow])
@@ -245,7 +247,7 @@ export function App() {
     ? net.board && { m: net.board, req: net.req, me: net.me, skip: () => net.skip(), waiting: net.waiting, talk: { lines: net.lines, send: x => net.send(x) } }
     : game.current && { m: game.current.m, req: game.current.h.req, me: 0, skip: () => game.current?.m.skip(), waiting: false }
   const must = set.features.accounts && set.features.mustSign && !OWNER_PREVIEW, signing = !OWNER_PREVIEW && set.features.accounts && !save.signed && (page === 'sign' || must || !save.guest)
-  const note = me?.notes[0], home = !panel && !g && !r && gate === null && !signing && page === null
+  const note = me?.notes[0], closed = !!shut && !!save.signed, home = !panel && !g && !r && gate === null && !signing && page === null && !closed
   // The user name is asked once in every visit until it is chosen, after the gifts.
   const offered = useRef(false)
   useEffect(() => { if (!social || !me || me.user || !home || offered.current || note || wins.length || quick || help || !asked.current) return; const i = setTimeout(() => { offered.current = true; setSetup('ask') }, 900); return () => clearTimeout(i) }, [social, me, home, note, wins.length, quick, help])
@@ -258,6 +260,7 @@ export function App() {
   return <div className={`app${lay.land ? " land" : ""}${lay.turned ? " turned" : ""}`} style={{ '--w': `${lay.w}px`, '--h': `${lay.h}px`, '--ink': set.colors[0], '--sea': set.colors[1], '--gold': set.colors[2], '--coral': set.colors[3], '--mint': set.colors[4] } as React.CSSProperties}>
     {OWNER_PREVIEW && panel && <Owner local={OWNER_PREVIEW} save={saveLive} back={() => setPanel(false)} />}
     {!OWNER_PREVIEW && panel && <OwnerGate known={() => put({ owner: true })} back={() => { lastLive = ''; setPanel(false); setTick(n => n + 1) }} />}
+    {shut && save.signed && !g && !panel && <Closed ban={shut} out={() => { void import('../net/account').then(a => a.leave()).catch(() => {}); signedOut() }} />}
     {!panel && !g && !r && signing && <SignIn first={first} done={p => { took(p); setPage(null) }} guest={must ? undefined : () => { put({ guest: true }); setPage(null) }} />}
     {!panel && !g && !r && page === 'me' && me && <Me p={me} rank={rankOf(me.xp)} change={took} back={() => setPage(null)} out={signedOut} shop={set.features.shop ? () => setPage('shop') : undefined} />}
     {!panel && !g && !r && !signing && page === 'pals' && me?.user && <People me={me} took={took} call={id => void call(id)} box={box} seen={setBox} faces={faces} back={() => setPage(null)} />}
@@ -265,7 +268,7 @@ export function App() {
     {setup !== 'no' && me && !me.user && home && <Setup close={() => setSetup('no')} done={p => { took(p); const k = setup; setSetup('no'); if (k === 'pals' || k === 'top') setPage(k) }} />}
     {calls && !wins.length && !quick && <Called key={calls.id + calls.at} id={calls.id} drop={() => { setBox(b => ({ ...b, invites: b.invites.filter(x => x.id !== calls.id) })); void import('../net/social').then(a => a.dropInvite(calls.id)).catch(() => {}) }} join={() => { setBox(b => ({ ...b, invites: [] })); void import('../net/social').then(a => a.dropInvite(calls.id)).catch(() => {}); setPage(null); void joinRoom(calls.code) }} />}
     {!panel && !g && !r && !signing && page === 'shop' && <Shop win={win} me={me} captain={save.captain} took={took} sign={OWNER_PREVIEW || !set.features.accounts || save.signed ? undefined : () => setPage('sign')} back={() => setPage(null)} />}
-    {!panel && !g && !r && gate === null && !signing && page === null && <Home social={social ? { box, open, unwrap: () => void unwrap() } : undefined} shop={set.features.shop ? () => { wake(); play('tap'); setPage('shop') } : undefined} save={save} put={put} me={me} busy={busy} error={error} bet={bet} setBet={setBet} account={OWNER_PREVIEW || !set.features.accounts ? undefined : () => setPage(save.signed ? (me ? 'me' : null) : 'sign')} took={took} start={() => { if (!save.taught) put({ taught: true }); void start() }} win={win} quick={quick} setQuick={setQuick} help={() => setHelp(true)} friends={() => { wake(); play('tap'); setError(null); setGate('') }} lay={lay} owner={OWNER_PREVIEW || save.owner ? () => setPanel(true) : undefined} secret={() => setPanel(true)} />}
+    {!panel && !g && !r && gate === null && !signing && page === null && !closed && <Home social={social ? { box, open, unwrap: () => void unwrap() } : undefined} shop={set.features.shop ? () => { wake(); play('tap'); setPage('shop') } : undefined} save={save} put={put} me={me} busy={busy} error={error} bet={bet} setBet={setBet} account={OWNER_PREVIEW || !set.features.accounts ? undefined : () => setPage(save.signed ? (me ? 'me' : null) : 'sign')} took={took} start={() => { if (!save.taught) put({ taught: true }); void start() }} win={win} quick={quick} setQuick={setQuick} help={() => setHelp(true)} friends={() => { wake(); play('tap'); setError(null); setGate('') }} lay={lay} owner={OWNER_PREVIEW || save.owner ? () => setPanel(true) : undefined} secret={() => setPanel(true)} />}
     {!r && !signing && gate !== null && <Gate key={gate} code={gate} busy={busy} error={error} open={openRoom} join={joinRoom} back={() => { leaveRoom(); setGate(null) }} />}
     {!g && r?.host && <HostLobby pals={social && me?.user ? <CallPals code={r.code} /> : undefined} table={table} hard={r.host.hard} setHard={hard => { put({ hard }); r.host!.setHard(hard) }} off={r.host.off} setOff={off => { put({ off }); r.host!.setOff(off) }} room={r.host} code={r.code} go={startRoom} back={() => { leaveRoom(); setGate('') }} />}
     {!g && r?.guest && <GuestLobby table={table} room={r.guest} back={() => { leaveRoom(); setGate('') }} />}
@@ -300,7 +303,7 @@ function Home({ social, win, quick, setQuick, shop, me, busy, error, bet, setBet
       <Quick me={me} took={took} win={win} sign={account && !save.signed ? account : undefined} open={quick} setOpen={setQuick} />
       {me && (me.run > 1 || me.days > 1) && <p className="streaks">{me.days > 1 && <span><Flame n={me.days} /> {t('b_days')}</span>}{me.run > 1 && <span><Flame n={me.run} /> {t('b_run')}</span>}</p>}
       {social && social.box.presents.length > 0 && <button className="gift" onClick={social.unwrap}>{t('giftOpen')}</button>}
-      {social && <div className="home2"><button onClick={() => social.open('pals')}><Icon d="M9 11a4 4 0 100-8 4 4 0 000 8ZM2 20c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 010 7M18 14.500c2.500.700 4 2.500 4 5.500" /><span>{t('people')}<small>{t('peopleLine')}</small></span>{waits > 0 && <i className="count">{Math.min(99, waits)}</i>}</button><button className="tp" onClick={() => social.open('top')}><Icon d="M4 20V11h5v9M9.500 20V4h5v16M15 20v-7h5v7M2 20h20" /><span>{t('tops')}<small>{t('topsLine')}</small></span></button></div>}
+      {social && <div className="home2"><button onClick={() => social.open('pals')}><Icon d="M9 11a4 4 0 100-8 4 4 0 000 8ZM2 20c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 010 7M18 14.500c2.500.700 4 2.500 4 5.500" /><span>{t('people')}<small>{t('peopleLine')}</small></span>{waits > 0 && <i className="count green">{Math.min(99, waits)}</i>}</button><button className="tp" onClick={() => social.open('top')}><Icon d="M4 20V11h5v9M9.500 20V4h5v16M15 20v-7h5v7M2 20h20" /><span>{t('tops')}<small>{t('topsLine')}</small></span></button></div>}
       {shop && <button className="shopbtn" onClick={shop}><Icon d="M4 9h16l-1.500 11h-13ZM8 9V7a4 4 0 018 0v2" />{t('shop')}<small>{t('shopLine')}</small></button>}
       <details className="topics match"><summary><Icon d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" />{t('options')}<b>{t('roomHard', { n: t(`hq_${save.hard}`) })} · {t('vs', { n: save.rivals })}</b></summary><div className="opt">
       <Hardness value={save.hard} set={hard => put({ hard })} />
