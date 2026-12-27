@@ -179,7 +179,11 @@ export class Match extends Board {
     this.state.turn = null
   }
 
-  targets(p: number) { return this.state.islands.flatMap((s, id) => (s.owner !== null && s.owner !== p && NEXT[id].some(n => this.state.islands[n].owner === p) ? [id] : [])) }
+  /** A captain attacks what touches his land. In the last round every rival's home is open too, however far it is. */
+  targets(p: number) {
+    const last = this.state.night === this.cfg.nights - 1
+    return this.state.islands.flatMap((s, id) => (s.owner !== null && s.owner !== p && ((last && this.kind(id) === 'home') || NEXT[id].some(n => this.state.islands[n].owner === p)) ? [id] : []))
+  }
   private async challenge(p: number) {
     const pl = this.state.players[p], options = this.targets(p)
     this.state.turn = p
