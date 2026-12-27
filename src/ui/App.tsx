@@ -21,6 +21,8 @@ import { Dialog } from './Dialog'
 import { Prize, type Win } from './Prize'
 import { Quick, type Open } from './Daily'
 import { drop, kept, readLink, streak, type Tally } from '../daily'
+import { MAX_SUM, addMatch, reached } from '../goals'
+import { Feats } from './Goals'
 import { Pics } from './pic'
 import { Birthday } from './Present'
 import { applyRules, bank, live, setLive, skipped, useLive, type Hard, type Live } from '../live'
@@ -90,7 +92,7 @@ export function App() {
   const set = live()
   set.colors.slice(5).forEach((c, i) => { COLORS[i] = c })
   // The account. The server holds it; this phone keeps a copy to show while it loads.
-  const [me, setMe] = useState<Profile | null>(null), [page, setPage] = useState<'sign' | 'me' | 'shop' | null>(null), [bet, setBet] = useState(0), [gain, setGain] = useState<string | null>(null), [climb, setClimb] = useState<[number, number] | null>(null), [tick, setTick] = useState(0)
+  const [me, setMe] = useState<Profile | null>(null), [page, setPage] = useState<'sign' | 'me' | 'shop' | null>(null), [bet, setBet] = useState(0), [gain, setGain] = useState<string | null>(null), [climb, setClimb] = useState<[number, number] | null>(null), [feats, setFeats] = useState<React.ComponentProps<typeof Feats> | null>(null), [tick, setTick] = useState(0)
   const took = (p: Profile) => { setMe(p); put({ signed: true, guest: false, name: p.name, captain: p.captain, xp: p.xp, games: p.games, wins: p.wins, oil: p.oil, look: p.look, pic: p.pic }) }
   // Prizes are shown one after the other, each on its own full screen.
   const [wins, setWins] = useState<Win[]>([]), win = (...w: Win[]) => setWins(q => [...q, ...w]), [quick, setQuick] = useState<Open | null>(null), asked = useRef(false)
@@ -116,6 +118,10 @@ export function App() {
   const finish = (m: Board, my: number, seen: string[] | undefined, won: number) => {
     const r = live().rules, place = m.ranking().indexOf(my), pl = m.state.players[my], oil = pl.oil + [r.place1, r.place2, r.place3, r.place4][place] + won
     const c: Change = { oil: Math.min(400, oil), xp: [40, 20, 10, 5][place] + pl.correct * 2, games: 1, wins: place === 0 ? 1 : 0, add: { games: 1, wins: place === 0 ? 1 : 0, right: pl.correct, took: pl.took, held: pl.held, hit: pl.hit, rooms: room.current ? 1 : 0 } satisfies Tally }
+    // The long goals. The whole world counts only against two rivals or more, and "hard" only against the computer.
+    const N = m.state.players.length, world = N > 2 && m.owned(my).length === m.state.islands.length ? 1 : 0, hard = !room.current && save.level === 'hard'
+    c.sum = Math.min(MAX_SUM, m.score(my)); c.life = { right: pl.correct, took: pl.took, held: pl.held, hit: pl.hit, rooms: c.add!.rooms, broke: pl.broke ?? 0, world, flaw: c.wins && pl.asked >= 5 && pl.correct === pl.asked ? 1 : 0, hardw: hard ? c.wins : 0, titan: hard ? world : 0 }
+    if (me && save.signed) { const p = addMatch(me, c); setFeats({ sum: p.sum, road: me.road, news: reached(me, p) }) } else setFeats(null)
     if (seen) put({ seen })
     setClimb([save.xp, save.xp + c.xp!]); if (levelOf(save.xp + c.xp!).level > levelOf(save.xp).level) setTimeout(() => play('bell'), 1400)
     if (!save.signed) { setGain(live().features.accounts && !OWNER_PREVIEW ? t('gainGuest', { n: c.oil! }) : null); return setSave(s => ({ ...s, games: s.games + 1, wins: s.wins + c.wins!, xp: s.xp + c.xp! })) }
@@ -233,7 +239,7 @@ export function App() {
     {!r && !signing && gate !== null && <Gate key={gate} code={gate} busy={busy} error={error} open={openRoom} join={joinRoom} back={() => { leaveRoom(); setGate(null) }} />}
     {!g && r?.host && <HostLobby table={table} hard={r.host.hard} setHard={hard => { put({ hard }); r.host!.setHard(hard) }} off={r.host.off} setOff={off => { put({ off }); r.host!.setOff(off) }} room={r.host} code={r.code} go={startRoom} back={() => { leaveRoom(); setGate('') }} />}
     {!g && r?.guest && <GuestLobby table={table} room={r.guest} back={() => { leaveRoom(); setGate('') }} />}
-    <Pics.Provider value={pics}>{g && (g.m.state.phase.k === 'end' ? <End m={g.m} me={g.me} gain={gain} climb={climb && <Climb from={climb[0]} to={climb[1]} oil={!!save.signed} />} table={r ? table : undefined} again={r?.guest ? null : r ? startRoom : () => void start()} menu={() => (r ? setAsk(true) : quit())} lay={lay} /> : <Table faces={ITEMS.filter(i => i.shelf === 'emote' && (FREE.includes(i.id) || me?.own.includes(i.id))).map(i => i.id)} key={g.m.homes.join() + g.m.state.players[0].name} tips={tips} m={g.m} req={g.req} me={g.me} skip={g.skip} waiting={g.waiting} room={g.talk} lay={lay} leave={() => setAsk(true)} muted={save.muted} mute={() => put({ muted: !save.muted })} view={save.view} setView={view => put({ view })} quiet={save.quiet} setQuiet={quiet => put({ quiet })} />)}</Pics.Provider>
+    <Pics.Provider value={pics}>{g && (g.m.state.phase.k === 'end' ? <End m={g.m} me={g.me} gain={gain} feats={feats && <Feats {...feats} />} climb={climb && <Climb from={climb[0]} to={climb[1]} oil={!!save.signed} />} table={r ? table : undefined} again={r?.guest ? null : r ? startRoom : () => void start()} menu={() => (r ? setAsk(true) : quit())} lay={lay} /> : <Table faces={ITEMS.filter(i => i.shelf === 'emote' && (FREE.includes(i.id) || me?.own.includes(i.id))).map(i => i.id)} key={g.m.homes.join() + g.m.state.players[0].name} tips={tips} m={g.m} req={g.req} me={g.me} skip={g.skip} waiting={g.waiting} room={g.talk} lay={lay} leave={() => setAsk(true)} muted={save.muted} mute={() => put({ muted: !save.muted })} view={save.view} setView={view => put({ view })} quiet={save.quiet} setQuiet={quiet => put({ quiet })} />)}</Pics.Provider>
     {!panel && !g && !r && gate === null && !signing && !help && !quick && !wins.length && note && me && <Prize key={note.id} c={me.captain} look={me.look} win={{ title: t('giftCame'), msg: note.msg, n: note.n, item: note.item, box: !note.item, button: t('thanks') }} close={() => { took({ ...me, notes: me.notes.filter(n => n.id !== note.id) }); void import('../net/account').then(a => a.seen(note.id)).catch(() => { /* it is shown again next time */ }) }} />}
     {!g && wins[0] && <Prize key={`w${wins.length}${wins[0].title}`} win={wins[0]} c={me?.captain ?? save.captain} look={me?.look ?? save.look} close={() => setWins(q => q.slice(1))} />}
     {r?.guest?.status === 'lost' && <p className="lost" role="status">{t('lost')}</p>}
@@ -371,13 +377,14 @@ function Table({ tips, faces, lay, m, req, me, skip, waiting, room, leave, muted
   </main>
 }
 
-function End({ climb, gain, table, m, me: my, again, menu }: { climb: React.ReactNode; gain: string | null; table?: TableBet; m: Board; me: number; lay: Layout; again: (() => void) | null; menu: () => void }) {
+function End({ feats, climb, gain, table, m, me: my, again, menu }: { feats: React.ReactNode; climb: React.ReactNode; gain: string | null; table?: TableBet; m: Board; me: number; lay: Layout; again: (() => void) | null; menu: () => void }) {
   const P = m.state.players, order = m.ranking(), win = P[order[0]], me = P[my], best = m.best(my)
   const mo = m.state.moments.filter(x => x.island !== null).sort((a, b) => b.swing - a.swing)[0]
   useEffect(() => { if (win.id === my) play('win'); else play('lose') }, [])
   return <main className="end">
     <header style={{ '--c': COLORS[win.captain] } as React.CSSProperties}>{lookOf(win.look).win && <Party id={lookOf(win.look).win!} />}<Captain c={win.captain} look={win.look} /><h1>{win.id === my ? t('winYou') : t('winOther', { p: win.name })}</h1>{climb}</header>
     <ol className="ranks">{order.map((id, i) => { const p = P[id], a = m.parts(id); return <li key={id} style={{ '--c': COLORS[p.captain] } as React.CSSProperties}><i>{i + 1}</i><Captain c={p.captain} look={p.look} /><div><b><Badge c={p.captain} />{p.name}<Lv n={p.level} /><Title look={p.look} /></b><small>{Math.round(m.owned(id).length / 33 * 100)}% {t('world')} · {t('lights')} {a.lands} · {t('chain')} {a.chain} · {t('oilPts')} {a.oil}{a.bonus ? ` · ${t('bonus')} ${a.bonus}` : ''}</small></div><strong>{m.score(id)}</strong></li> })}</ol>
+    {feats}
     <div className="endmap"><World m={m} options={[]} chosen={null} onPick={() => {}} view="flat" fixed /></div>
     <dl><div><dt>{t('accuracy')}</dt><dd>{t('outOf', { n: me.correct, m: me.asked })}</dd></div><div><dt>{t('bestCat')}</dt><dd>{best ? t(best) : t('noBest')}</dd></div>
       {mo && <div className="wide"><dt>{t('turning')}</dt><dd>{t(mo.key as Key, { p: P[mo.player].name, o: mo.other === null ? '' : P[mo.other].name, i: ar.islands[mo.island!], n: 0, h: CONFIG.points.held, x: CONFIG.points.homeHit })}</dd></div>}</dl>

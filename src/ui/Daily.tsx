@@ -4,6 +4,8 @@ import { t, type Key } from '../i18n/ar'
 import { WEEK, cleanGift, dayOil, drop, kept, streak, taskOil, taskState, taskText } from '../daily'
 import { live } from '../live'
 import { itemName } from '../shop'
+import { waitingGoals } from '../goals'
+import { Goals } from './Goals'
 import { Dialog } from './Dialog'
 import { Captain, Drop, Icon } from './art'
 import { gameUrl } from './native'
@@ -13,7 +15,7 @@ import { play, wake } from './sound'
 type Api = typeof import('../net/account')
 type Part = { me: Profile; took: (p: Profile) => void; win: (w: Win) => void; close: () => void }
 const TICK = 'M5 13l5 5L19 7'
-const ICON = { day: 'M4 10h16v10H4ZM12 10v10M3 7h18v3H3ZM12 7C8 7 7 3 9 3s3 3 3 4c0-1 1-4 3-4s1 4-3 4', task: 'M9 5h11M9 12h11M9 19h11M3 5l1.500 1.500L7 4M3 12l1.500 1.500L7 11M3 19l1.500 1.500L7 18', code: 'M4 7h16v4a2 2 0 000 4v3H4v-3a2 2 0 000-4ZM10 7v11', pal: 'M9 11a4 4 0 100-8 4 4 0 000 8ZM2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6' }
+const ICON = { goal: 'M7 4h10v5a5 5 0 01-10 0ZM7 5H3c0 4 2 6 4 6M17 5h4c0 4-2 6-4 6M12 14v4M8 21h8M9 18h6v3H9Z', day: 'M4 10h16v10H4ZM12 10v10M3 7h18v3H3ZM12 7C8 7 7 3 9 3s3 3 3 4c0-1 1-4 3-4s1 4-3 4', task: 'M9 5h11M9 12h11M9 19h11M3 5l1.500 1.500L7 4M3 12l1.500 1.500L7 11M3 19l1.500 1.500L7 18', code: 'M4 7h16v4a2 2 0 000 4v3H4v-3a2 2 0 000-4ZM10 7v11', pal: 'M9 11a4 4 0 100-8 4 4 0 000 8ZM2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6' }
 
 /** Seven gifts in a row. Each day gives more, and the seventh brings a badge that is never sold. */
 function Streak({ me, took, win, close }: Part) {
@@ -53,13 +55,13 @@ function Invite({ me, took, close }: Part) {
     {err ? <p className="oops" role="alert">{t('netFail')}</p> : !ref ? <p className="cta">{t('connecting')}</p> : <><a className="big" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">{t('palWhats')}</a><button className="ghost" onClick={() => { play('tap'); if (navigator.share) void navigator.share({ text }).catch(() => {}); else navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {}) }}>{t(copied ? 'copied' : 'palShare')}</button></>}
     <p className="tip">{t('palCount', { n: me.pals })}</p></Dialog>
 }
-const PAGES = { day: Streak, task: Tasks, code: Code, pal: Invite }
+const PAGES = { goal: Goals, day: Streak, task: Tasks, code: Code, pal: Invite }
 export type Open = keyof typeof PAGES
-/** Four round buttons on the first page. A dot says that something is waiting. */
+/** Five round buttons on the first page. A dot says that something is waiting. */
 export function Quick({ me, took, win, sign, open, setOpen }: { me: Profile | null; took: (p: Profile) => void; win: (w: Win) => void; sign?: () => void; open: Open | null; setOpen: (o: Open | null) => void }) {
   const r = live().rules, s = me && taskState(me), day = me && streak(me), Page = open && me ? PAGES[open] : null
-  const list: [Open, Key, boolean, string][] = [['day', 'streakShort', !!day?.ready, day ? `${day.had}/7` : ''], ['task', 'tasks', !!s?.slots.length, s ? `${s.done}/3` : ''], ['code', 'code', !!kept('G'), ''], ['pal', 'palShort', false, '']]
-  const on = { day: r.daily > 0, task: r.task > 0, code: true, pal: r.pal > 0 }
+  const list: [Open, Key, boolean, string][] = [['goal', 'goals', !!me && waitingGoals(me) > 0, me && waitingGoals(me) ? `${waitingGoals(me)}` : ''], ['day', 'streakShort', !!day?.ready, day ? `${day.had}/7` : ''], ['task', 'tasks', !!s?.slots.length, s ? `${s.done}/3` : ''], ['code', 'code', !!kept('G'), ''], ['pal', 'palShort', false, '']]
+  const on = { goal: true, day: r.daily > 0, task: r.task > 0, code: true, pal: r.pal > 0 }
   if (!me && !sign) return null
   return <><nav className="quick4">{list.filter(x => on[x[0]]).map(([k, name, dot, n]) => <button key={k} onClick={() => { wake(); play('tap'); if (me) setOpen(k); else sign?.() }}><span className={`q-${k}`}><Icon d={ICON[k]} />{dot && <i className="dot" />}</span><b>{t(name)}</b>{n && <small dir="ltr">{n}</small>}</button>)}</nav>
     {Page && me && <Page me={me} took={took} win={win} close={() => setOpen(null)} />}</>

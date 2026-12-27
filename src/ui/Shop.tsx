@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { t, type Key } from '../i18n/ar'
 import { useLive } from '../live'
 import type { Profile } from '../net/account'
+import { goalText, whereFrom } from '../goals'
 import { EARNED, FREE, ITEMS, SHELVES, flagOf, itemName, lookOf, lookText, price, type Item, type Look, type Shelf } from '../shop'
 import { Captain, Drop, ShipPic, TowerPic } from './art'
 import { ArrowIn } from './Dial'
@@ -34,7 +35,7 @@ export function Shop({ me, captain, took, win, sign, back }: { win: (w: Win) => 
     <section className="stage"><Captain c={captain} look={look} /><div>{pick?.shelf === 'emote' ? <Emote key={pick.id} id={pick.id} /> : shelf === 'tower' ? <TowerPic key={trying.tower ?? ''} c={captain} look={look} /> : <><ShipPic c={captain} look={look} /><ArrowIn key={trying.arrow ?? ''} c={captain} i={0} look={look} /></>}{trying.title && <em className="title">{itemName(trying.title)}</em>}</div>{pick?.shelf === 'win' && <Party key={pick.id} id={pick.id} />}</section>
     <nav className="shelves">{SHELVES.map(s => <button key={s} aria-pressed={shelf === s} onClick={() => { wake(); play('tap'); setShelf(s); setPick(null); setSure(false); setMsg(null) }}>{t(`sh_${s}` as Key)}</button>)}</nav>
     <ul className={`goods g-${shelf}`}>{list.map(i => <li key={i.id}><button aria-pressed={pick?.id === i.id} onClick={() => { play('tap'); setPick(i); setSure(false); setMsg(null) }}><Thing item={i} c={captain} />{shelf !== 'title' && <b>{itemName(i.id)}</b>}<small>{own.has(i.id) ? t(i.shelf !== 'emote' && worn[i.shelf] === i.id ? 'wearing' : 'owned') : EARNED.includes(i.id) ? t('tierS') : <><Drop />{price(i.id)}</>}</small></button></li>)}</ul>
-    <div className="till">{msg ? <p role="status">{t(msg)}</p> : <p>{!pick ? t('shopNote') : !me ? t(sign ? 'shopSign' : 'shopTry') : mine ? itemName(pick.id) : EARNED.includes(pick.id) ? t('earnOnly') : sure ? t('sureBuy', { n: left }) : left < 0 ? t('needOil', { n: -left }) : itemName(pick.id)}</p>}
+    <div className="till">{msg ? <p role="status">{t(msg)}</p> : <p>{!pick ? t('shopNote') : !me ? t(sign ? 'shopSign' : 'shopTry') : mine ? itemName(pick.id) : EARNED.includes(pick.id) ? (w => (w ? t('earnGoal', { n: t(goalText(w.k), { n: w.n.toLocaleString('en') }) }) : t('earnOnly')))(whereFrom(pick.id)) : sure ? t('sureBuy', { n: left }) : left < 0 ? t('needOil', { n: -left }) : itemName(pick.id)}</p>}
       {pick && !me && sign && <button className="big" onClick={sign}>{t('signIn')}</button>}
       {pick && me && !mine && !EARNED.includes(pick.id) && <button className="big" disabled={busy || left < 0} onClick={buy}>{busy ? t('connecting') : <>{t(sure ? 'yesBuy' : 'buy')} <Drop />{cost}</>}</button>}
       {pick && me && mine && pick.shelf !== 'emote' && <button className={on ? 'ghost' : 'big'} disabled={busy} onClick={() => void wear({ ...worn, [pick.shelf]: on ? undefined : pick.id })}>{t(on ? 'takeOff' : 'wear')}</button>}
