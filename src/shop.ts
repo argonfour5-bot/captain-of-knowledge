@@ -13,15 +13,15 @@ export interface Item { id: string; shelf: Shelf }
 /** Flags of the countries that speak the game's three languages. More come with each new language. */
 export const FLAGS = 'LB SA AE EG JO SY IQ PS KW QA BH OM YE LY TN DZ MA SD SO DJ KM MR PT BR AO MZ CV GW ST TL US GB CA AU NZ IE ZA NG GH KE JM PH SG'.split(' ')
 const IDS: Record<Shelf, string> = {
-  hat: 'a_bandana a_beanie b_straw b_party b_chef c_tricorn c_diver d_crown',
-  extra: 'a_shades a_rose b_monocle b_medal c_parrot c_cat s_week',
-  back: 'a_dawn a_palm b_stars b_waves c_aurora d_rays',
+  hat: 'a_bandana a_beanie b_straw b_party b_chef c_tricorn c_diver d_crown s_laurel s_flame',
+  extra: 'a_shades a_rose b_monocle b_medal c_parrot c_cat s_week s_world',
+  back: 'a_dawn a_palm b_stars b_waves c_aurora d_rays s_galaxy',
   flag: FLAGS.map(f => `a_f${f.toLowerCase()}`).join(' '),
   emote: 'hi laugh cry think a_love a_wow a_sleep b_angry b_cool b_clap c_king c_fire c_67 d_call',
-  tower: 'a_wood a_candy b_castle b_pharos c_ice c_rocket d_palace d_dragon',
+  tower: 'a_wood a_candy b_castle b_pharos c_ice c_rocket d_palace d_dragon s_sun',
   sail: 'a_stripes a_sun b_moon b_fish c_star d_goldsail',
-  arrow: 'a_feather b_bolt b_bone c_comet d_trident',
-  title: 'a_t1 a_t2 a_t3 b_t4 b_t5 b_t6 c_t7 d_t8',
+  arrow: 'a_feather b_bolt b_bone c_comet d_trident s_shot',
+  title: 'a_t1 a_t2 a_t3 b_t4 b_t5 b_t6 c_t7 d_t8 s_break s_sage s_lord s_legend',
   win: 'b_confetti c_fireworks c_lanterns',
 }
 export const ITEMS: Item[] = SHELVES.flatMap(shelf => IDS[shelf].split(' ').map(id => ({ id, shelf })))
