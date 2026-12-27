@@ -60,6 +60,19 @@ describe('match', () => {
     let t = 0; for (let s = 1; s <= 30; s++) { const r = await play(3, s, ['medium', 'medium', 'medium']); t += r.time; }
     process.stderr.write(`avg minutes ${(t / 30 / 60000).toFixed(1)}\n`)
   })
+  it('sells a little oil in the war, the same limit for everybody, never to the computer', async () => {
+    let sold = 0
+    for (let k = 1; k <= 12; k++) {
+      const clock = virtual(), rng = seeded(k), human = bot('easy', rng, clock)
+      const m: Match = new Match([0, 1, 2].map(i => ({ name: `${i}`, captain: i, bot: i > 0, agent: i ? bot('easy', rng, clock) : human })), BANK, rng, clock, () => {
+        const ph = m.state.phase, x = m.state.players[0]; if (ph.k !== 'target') { if (m.state.stage === 'deal') expect(m.canRefill(0)).toBe(false); return }
+        expect(m.refill(1)).toBe(false); if (ph.player !== 0 || x.oil >= 3) return
+        const was = x.oil, can = m.canRefill(0); if (can) { expect(m.refill(0)).toBe(true); expect(x.oil).toBe(Math.min(CONFIG.maxOil, was + CONFIG.buyOil)); sold++ } else expect(m.refill(0)).toBe(false); expect(x.buys ?? 0).toBeLessThanOrEqual(CONFIG.buyMax)
+      })
+      expect(await m.run()).toBe(true)
+    }
+    expect(sold).toBeGreaterThan(0)
+  })
   it('opens every home in the last round only', async () => {
     let far = 0
     for (let k = 1; k <= 30; k++) {
