@@ -125,6 +125,7 @@ export function App() {
     // The long goals. The whole world counts only against two rivals or more, and "hard" only against the computer.
     const N = m.state.players.length, world = N > 2 && m.owned(my).length === m.state.islands.length ? 1 : 0, hard = !room.current && save.level === 'hard'
     c.sum = Math.min(MAX_SUM, m.score(my)); c.life = { right: pl.correct, took: pl.took, held: pl.held, hit: pl.hit, rooms: c.add!.rooms, broke: pl.broke ?? 0, world, flaw: c.wins && pl.asked >= 5 && pl.correct === pl.asked ? 1 : 0, hardw: hard ? c.wins : 0, titan: hard ? world : 0 }
+    c.add = { ...c.add, pts: Math.floor(c.sum / 100), top2: place < 2 ? 1 : 0, broke: c.life.broke, flaw: c.life.flaw, hardw: c.life.hardw, world }
     if (me && save.signed) { const p = addMatch(me, c); setFeats({ sum: p.sum, road: me.road, news: reached(me, p), run: c.wins ? me.run + 1 : 0, lost: c.wins ? 0 : me.run }) } else setFeats(null)
     if (seen) put({ seen })
     setClimb([save.xp, save.xp + c.xp!]); if (levelOf(save.xp + c.xp!).level > levelOf(save.xp).level) setTimeout(() => play('bell'), 1400)

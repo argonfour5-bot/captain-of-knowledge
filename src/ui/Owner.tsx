@@ -5,11 +5,13 @@ import { COLOR_DEFAULTS, FEATURES, GROUPS, LISTS, RULES, normalize, question, se
 import { BANK } from '../questions/ar'
 import { Drop, Icon } from './art'
 import { Players } from './Players'
+import { taskText, today } from '../daily'
+import { TASKS, taskById, threeOf, type Task } from '../tasks'
 import { Codes } from './Codes'
 import { EARNED, FREE, ITEMS, SHELVES, itemName } from '../shop'
 import { SOUND_NAMES, play, refreshSea, wake } from './sound'
 
-const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'shop', 'switches', 'players', 'codes'] as const
+const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'shop', 'tasks', 'switches', 'players', 'codes'] as const
 const same = (a: Live, b: Live) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The owner's control panel. `save` is where the changes go; the server decides again who may write there. */
@@ -29,6 +31,7 @@ export function Owner({ save, back, local, extra }: { extra?: React.ReactNode; s
     {tab === 'texts' && <Texts live={live} put={put} />}
     {tab === 'look' && <Look live={live} put={put} />}
     {tab === 'shop' && <Goods live={live} put={put} />}
+    {tab === 'tasks' && <Plan live={live} put={put} />}
     {tab === 'players' && <Players />}{tab === 'codes' && <Codes />}
     {tab === 'switches' && <section>{FEATURES.map(k => <Switch key={k} label={t(`f_${k}` as Key)} on={live.features[k]} set={v => put({ features: { ...live.features, [k]: v } })} />)}{extra}</section>}
     <footer>
@@ -95,6 +98,24 @@ function Look({ live, put }: Part) {
 function Goods({ live, put }: Part) {
   const stepOf = (id: string) => ({ a: live.rules.priceA, b: live.rules.priceB, c: live.rules.priceC, d: live.rules.priceD } as Record<string, number>)[id[0]] ?? 0
   return <section><p className="hint">{t('shopOwner')}</p>{SHELVES.map(s => { const all = ITEMS.filter(i => i.shelf === s && !FREE.includes(i.id)), off = live.shopOff; return <details key={s}><summary>{t(`sh_${s}` as Key)} <b>{all.filter(i => !off.includes(i.id)).length}</b></summary>{all.map(i => { const own = live.prices[i.id], step = stepOf(i.id), set = (v?: number) => { const x = { ...live.prices }; if (v && v !== step) x[i.id] = v; else delete x[i.id]; put({ prices: x }) }; return <div key={i.id} className={`ware${own ? ' own' : ''}`}><Switch label={itemName(i.id)} on={!off.includes(i.id)} set={v => put({ shopOff: v ? off.filter(x => x !== i.id) : [...off, i.id] })} />{!EARNED.includes(i.id) && <span><Drop /><input key={own ?? step} inputMode="numeric" aria-label={t('ownPrice', { n: itemName(i.id) })} defaultValue={own ?? step} onFocus={e => e.target.select()} onBlur={e => { const v = Math.min(100000, +e.target.value.replace(/\D/g, '')); if (v !== (own ?? step)) set(v) }} />{own && <button className="link" onClick={() => set()}>{t('stepPrice', { n: step })}</button>}</span>}</div> })}</details> })}</section>
+}
+/** The three tasks of each day: today and the six days after it. */
+function Plan({ live, put }: Part) {
+  const now = today(), [day, setDay] = useState(now), [pick, setPick] = useState<string[] | null>(null), p = live.tasks, own = p.plan[day], ids = pick ?? threeOf(day, p).map(x => x.id)
+  const save = (x?: string[]) => { const plan = Object.fromEntries(Object.entries(p.plan).filter(([d]) => +d >= now - 1 && +d !== day)); if (x) plan[day] = x; put({ tasks: { ...p, plan } }) }
+  // Two or fewer are only a draft on this page. The third one makes the choice count.
+  const toggle = (id: string) => { const x = ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id]; if (x.length === 3) { setPick(null); save(x) } else setPick(x) }
+  const mixUp = () => { const out: Task[] = []; for (const tier of [0, 1, 2]) { const pool = TASKS.filter(x => x.tier === tier && !p.off.includes(x.id) && !ids.includes(x.id) && !out.some(o => o.k === x.k)), all = pool.length ? pool : TASKS.filter(x => !out.some(o => o.k === x.k)); out.push(all[Math.floor(Math.random() * all.length)]) } setPick(null); save(out.map(x => x.id)) }
+  const name = (d: number) => (d === now ? t('planToday') : d === now + 1 ? t('planTomorrow') : new Date(Date.now() + (d - now) * 86400000).toLocaleDateString('ar', { weekday: 'long', day: 'numeric' }))
+  const tag = (x: Task) => <em className={`m${x.tier * 2}`}>{t(`diff${x.tier}`)}</em>
+  return <section className="plan"><p className="hint">{t('planHint')}</p>
+    <nav className="days">{Array.from({ length: 7 }, (_, i) => now + i).map(d => <button key={d} aria-pressed={d === day} onClick={() => { setDay(d); setPick(null) }}><b>{name(d)}</b><small>{t(p.plan[d] ? 'planOwn' : 'planAuto')}</small></button>)}</nav>
+    <h2>{t('planNow')}</h2><ul className="three">{ids.map(id => { const x = taskById(id)!; return <li key={id}><span>{t(...taskText(x))} {tag(x)}</span><button aria-label={t('remove')} onClick={() => toggle(id)}><Icon d="M6 6l12 12M18 6L6 18" /></button></li> })}</ul>
+    {ids.length < 3 ? <p className="cta" role="status">{t('planLeft', { n: 3 - ids.length })}</p> : <p className="hint">{t('planSwap')}{day === now && ` ${t('planPaid')}`}</p>}
+    <div className="two"><button className="ghost" onClick={mixUp}>{t('planMix')}</button><button className="ghost" disabled={!own && !pick} onClick={() => { setPick(null); save() }}>{t('planBack')}</button></div>
+    <h2>{t('planAll')} ({TASKS.length})</h2><ul className="tasklist">{TASKS.map(x => { const on = ids.includes(x.id); return <li key={x.id}><button aria-pressed={on} disabled={!on && ids.length > 2} onClick={() => toggle(x.id)}><span>{t(...taskText(x))}</span>{tag(x)}</button></li> })}</ul>
+    <details><summary>{t('planChance')} <b>{TASKS.length - p.off.length}</b></summary><p className="hint">{t('planChanceHint')}</p>{TASKS.map(x => <Switch key={x.id} label={t(...taskText(x))} on={!p.off.includes(x.id)} set={v => put({ tasks: { ...p, off: v ? p.off.filter(i => i !== x.id) : [...p.off, x.id] } })} />)}</details>
+    <Range label={t('r_task')} value={live.rules.task} lo={RULES.task[1]} hi={RULES.task[2]} def={RULES.task[0]} set={v => put({ rules: { ...live.rules, task: v } })} /></section>
 }
 type Draft = { id: string; type: 'mcq' | 'est'; cat: Category; diff: number; text: string; right: string; w1: string; w2: string; w3: string; answer: string; unit: string; fact: string; from?: string }
 const blank = (): Draft => ({ id: `x-${Date.now().toString(36)}`, type: 'mcq', cat: 'geo', diff: 2, text: '', right: '', w1: '', w2: '', w3: '', answer: '', unit: '', fact: '' })
