@@ -229,7 +229,7 @@ export class Match extends Board {
       if (!hits) this.oil(p, stake * 2)
       foe.walls--; pl.bonus += this.cfg.points.homeHit
       if (foe.walls > 0) { await this.news('homeHit', p, d, island, foe.walls); continue }
-      foe.out = true
+      foe.out = true; pl.broke = (pl.broke ?? 0) + 1
       for (const x of this.state.islands) if (x.owner === d) { x.owner = p; x.fog = false; pl.took++ }
       return this.news('conquered', p, d, island)
     }
