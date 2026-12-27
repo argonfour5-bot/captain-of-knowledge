@@ -34,7 +34,10 @@ export const ROAD: [score: number, oil: number, item?: string][] = [
   [300000, 300], [400000, 400], [500000, 500, 's_sun'], [650000, 500], [800000, 600], [1000000, 1000, 's_legend'], [1500000, 1200], [2000000, 2000, 's_flame'],
 ]
 
-export interface Goals { games: number; wins: number; sum: number; road: number; life: Life; ach: Partial<Record<Series['k'], number>> }
+/** Days in a row in the game. The longest row counts, so a broken row never takes a prize away. */
+export const DAYS: [days: number, oil: number, item?: string][] = [[3, 30], [7, 70], [14, 150], [30, 400, 's_dance'], [60, 1500, 's_phoenix'], [100, 2500, 's_storm']]
+
+export interface Goals { daysTop: number; dayGot: number; games: number; wins: number; sum: number; road: number; life: Life; ach: Partial<Record<Series['k'], number>> }
 export const haveOf = (p: Goals, k: Series['k']) => (k === 'games' || k === 'wins' ? p[k] : p.life[k] ?? 0)
 export interface State { s: Series; have: number; level: number; full: boolean; need: number; tier: number; oil: number; item?: string; ready: boolean }
 /** Where a player stands in one series. `level` is how many were already collected. */
@@ -43,7 +46,8 @@ export function stateOf(p: Goals, s: Series): State {
   return { s, have, level, full, need: s.at[i], tier: s.from + i, oil: TIERS[s.from + i], item: s.item?.[0] === i + 1 ? s.item[1] : undefined, ready: !full && have >= s.at[i] }
 }
 export const roadReady = (p: Goals) => p.road < ROAD.length && p.sum >= ROAD[p.road][0]
-export const waitingGoals = (p: Goals) => SERIES.filter(s => stateOf(p, s).ready).length + (roadReady(p) ? 1 : 0)
+export const daysReady = (p: Goals) => p.dayGot < DAYS.length && p.daysTop >= DAYS[p.dayGot][0]
+export const waitingGoals = (p: Goals) => (daysReady(p) ? 1 : 0) + SERIES.filter(s => stateOf(p, s).ready).length + (roadReady(p) ? 1 : 0)
 export const collected = (p: Goals) => SERIES.reduce((n, s) => n + stateOf(p, s).level, 0)
 /** What a finished match reached, to show on the last page. */
 export function reached(a: Goals, b: Goals) {
@@ -52,7 +56,8 @@ export function reached(a: Goals, b: Goals) {
   const step = ROAD.filter(([x]) => a.sum < x && b.sum >= x).pop(); if (step) out.unshift({ k: 'sum', n: step[0] })
   return out
 }
-export const whereFrom = (item: string): { k: Series['k'] | 'sum'; n: number } | undefined => { const r = ROAD.find(x => x[2] === item), s = SERIES.find(x => x.item?.[1] === item); return r ? { k: 'sum', n: r[0] } : s && { k: s.k, n: s.at[s.item![0] - 1] } }
-export const goalText = (k: Series['k'] | 'sum') => `g_${k}` as Key
+export type GoalKey = Series['k'] | 'sum' | 'days'
+export const whereFrom = (item: string): { k: GoalKey; n: number } | undefined => { const d = DAYS.find(x => x[2] === item); if (d) return { k: 'days', n: d[0] }; const r = ROAD.find(x => x[2] === item), s = SERIES.find(x => x.item?.[1] === item); return r ? { k: 'sum', n: r[0] } : s && { k: s.k, n: s.at[s.item![0] - 1] } }
+export const goalText = (k: GoalKey) => `g_${k}` as Key
 /** Adds one match to the totals. */
 export const addMatch = <P extends Goals>(p: P, c: { games?: number; wins?: number; sum?: number; life?: Life }): P => ({ ...p, games: p.games + (c.games ?? 0), wins: p.wins + (c.wins ?? 0), sum: p.sum + (c.sum ?? 0), life: Object.fromEntries(LIFE.map(k => [k, (p.life[k] ?? 0) + (c.life?.[k] ?? 0)])) })
