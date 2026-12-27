@@ -3,7 +3,7 @@ export const CONFIG = {
   /** War nights after the whole world has been shared out. */
   nights: 4,
   /** Regions won after each shot, by closeness of the arrow, for 2, 3 and 4 players. */
-  shares: { 2: [3, 2], 3: [3, 2, 1], 4: [3, 2, 1, 1] } as Record<number, number[]>,
+  shares: { 2: [3, 2], 3: [3, 2, 1], 4: [3, 2, 1, 1], 5: [3, 2, 1, 1, 1], 6: [3, 2, 1, 1, 1, 1], 7: [3, 2, 1, 1, 1, 1, 1], 8: [3, 2, 1, 1, 1, 1, 1, 1] } as Record<number, number[]>,
   /** Questions an attacker must win to bring down a home lighthouse. */
   walls: 3,
   tideMs: 20000,

@@ -16,4 +16,6 @@ export const ROUTES = ('0-1 0-8 0-15 1-2 1-3 1-9 1-28 2-3 3-4 4-5 4-6 5-6 5-7 5-
   + '16-17 16-25 17-18 17-19 17-25 18-19 18-23 18-26 19-20 19-22 19-23 20-21 21-22 22-23 22-24 23-24 23-26 24-31 25-26 25-27 26-27 26-29 27-28 27-29 28-30 29-30 30-31 30-32 31-32').split(' ').map(r => r.split('-').map(Number) as [number, number])
 export const NEXT: number[][] = ISLANDS.map(i => ROUTES.flatMap(([a, b]) => (a === i.id ? [b] : b === i.id ? [a] : [])))
 
-export const HOMES: Record<number, number[]> = { 2: [1, 26], 3: [5, 14, 30], 4: [1, 24, 14, 30] }
+export const HOMES: Record<number, number[]> = { 2: [1, 26], 3: [5, 14, 30], 4: [1, 24, 14, 30], 5: [0, 10, 18, 21, 30], 6: [4, 8, 11, 17, 24, 29], 7: [0, 4, 9, 16, 20, 24, 29], 8: [0, 4, 9, 16, 20, 24, 29, 32] }
+/** The most captains that the world has homes for. */
+export const MOST = 8
