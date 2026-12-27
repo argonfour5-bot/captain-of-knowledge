@@ -6,6 +6,7 @@ import { known, price, tidy } from '../shop'
 import { clean } from '../ui/text'
 import type { Profile } from './account'
 import { account, db, line, stay } from './fire'
+import type { Ban } from './account'
 
 export const BOARDS = ['sum', 'best', 'bestw', 'runTop', 'days'] as const
 export type Board = (typeof BOARDS)[number]
@@ -85,13 +86,21 @@ export function chat(id: string, got: (list: Msg[], fire: number) => void, fail:
     /** One message, its place in the other box, and the day count of the two. */
     send: async (raw: string) => {
       const text = mask(clean3(raw)); if (!text) return
-      const D = today(), key = push(ref(db, `${base}/m`)).key!, w: Record<string, unknown> = { [`${base}/m/${key}`]: { f: u, t: text, at: serverTimestamp() }, [`${base}/l/${u}`]: { at: serverTimestamp(), k: key }, [`box/${id}/c/${u}`]: { n: increment(1), at: serverTimestamp(), t: text.slice(0, 60) } }
+      const D = today(), key = push(ref(db, `${base}/m`)).key!, w: Record<string, unknown> = { [`${base}/m/${key}`]: { f: u, t: text, at: serverTimestamp() }, [`${base}/l/${u}`]: { at: serverTimestamp(), k: key }, [`box/${id}/c/${u}`]: { n: increment(1), at: serverTimestamp(), t: text.slice(0, 60) }, [`talks/${u}/${id}`]: { at: serverTimestamp(), t: text.slice(0, 60), m: true }, [`talks/${id}/${u}`]: { at: serverTimestamp(), t: text.slice(0, 60), m: false } }
       if (s[side] !== D) { w[`${base}/s/${side}`] = D; if (s[other] === D && s.d !== D) { w[`${base}/s/n`] = s.d === D - 1 ? (s.n ?? 0) + 1 : 1; w[`${base}/s/d`] = D } }
       await update(ref(db), w)
     },
   }
 }
 const clean3 = (s: string) => { const t = s.normalize('NFC').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/(https?:\/\/|www\.)\S+/gi, '').replace(/\s+/g, ' ').trim(); return [...t].slice(0, 200).join('').slice(0, 300) }
+export interface Chat { card: Card; at: number; text: string; mine: boolean }
+/** Everybody I ever wrote with, the newest first. Friends from before this list existed are found by their last message. */
+export const talks = (pals: string[]) => line(async (): Promise<Chat[]> => {
+  const u = me(), got = Object.entries(obj((await get(ref(db, `talks/${u}`))).val())).map(([id, x]) => ({ id, at: num(x.at), text: String(x.t ?? ''), mine: x.m === true }))
+  const old = await Promise.all(pals.filter(id => !got.some(x => x.id === id)).slice(0, 60).map(async id => { const [a, b] = pair(id), s = await get(query(ref(db, `chat/${a}/${b}/m`), orderByKey(), limitToLast(1))); const x: typeof got = []; s.forEach(c => { const v = c.val(); x.push({ id, at: num(v.at), text: String(v.t ?? ''), mine: v.f === u }) }); return x }))
+  const all = [...got, ...old.flat()].sort((p, q) => q.at - p.at).slice(0, 100), who = new Map((await cards(all.map(x => x.id))).map(c => [c.id, c]))
+  return all.flatMap(x => { const c = who.get(x.id); return c ? [{ card: c, at: x.at, text: mask(clean3(x.text)), mine: x.mine }] : [] })
+})
 /** Days two friends wrote to each other without a break, for the list. */
 export const fires = (ids: string[]) => line(async () => Object.fromEntries(await Promise.all(ids.map(async id => { const [a, b] = pair(id), v = ((await get(ref(db, `chat/${a}/${b}/s`))).val() ?? {}) as Record<string, number>; return [id, (v.d ?? 0) >= today() - 1 ? num(v.n) : 0] as const }))))
 
@@ -113,3 +122,20 @@ export const top = (by: Board, cc?: string) => line(async () => { const s = awai
 export interface Report { id: string; from: string; about: string; text: string; at: number }
 export const reports = () => line(async () => { const s = await get(ref(db, 'report')), out: Report[] = []; s.forEach(c => { const v = c.val(); out.push({ id: c.key!, from: String(v.f), about: String(v.u), text: String(v.t), at: num(v.at) }) }); return out.sort((a, b) => b.at - a.at) })
 export const dropReport = (id: string) => line(() => update(ref(db, 'report'), { [id]: null }))
+
+// ---- The owner as a judge ----
+/** The conversation behind a report. The server opens it to the owner only while the report exists. */
+export const readTalk = (x: string, y: string) => line(async () => { const [a, b] = x < y ? [x, y] : [y, x], s = await get(query(ref(db, `chat/${a}/${b}/m`), orderByKey(), limitToLast(100))), out: { id: string; from: string; text: string; at: number }[] = []; s.forEach(c => { const v = c.val(); out.push({ id: c.key!, from: String(v.f), text: clean3(String(v.t ?? '')), at: num(v.at) }) }); return out })
+export const bans = () => line(async () => Object.fromEntries(Object.entries(obj((await get(ref(db, 'ban'))).val())).filter(([, v]) => v.until === 0 || num(v.until) > Date.now()).map(([id, v]): [string, Ban] => [id, { until: num(v.until), why: String(v.why ?? '') }])))
+const landOf = async (id: string) => { const v = (await get(ref(db, `users/${id}`))).val() as Record<string, unknown> | null; return { cc: v?.cc as string | undefined, user: v?.user as string | undefined } }
+/** Closes an account: `days` 0 means for ever. His card leaves the top lists until he is back. */
+export const ban = (id: string, days: number, why: string) => line(async () => { const { cc } = await landOf(id), until = days ? Date.now() + days * 86400000 : 0; await update(ref(db), { [`ban/${id}`]: { at: serverTimestamp(), until, why: clean(why) }, [`pub/${id}`]: null, ...(cc ? { [`land/${cc}/${id}`]: null } : {}) }); return { until, why } as Ban })
+export const unban = (id: string) => line(() => update(ref(db, 'ban'), { [id]: null }))
+/** Wipes everything the game knows about a player. There is no way back. */
+export const erase = (id: string) => line(async () => {
+  const { cc, user } = await landOf(id), keys = async (p: string) => Object.keys(obj((await get(ref(db, p))).val())), others = [...new Set([...(await keys(`friends/${id}`)), ...(await keys(`talks/${id}`))])]
+  const w: Record<string, null> = { [`users/${id}`]: null, [`pub/${id}`]: null, [`box/${id}`]: null, [`talks/${id}`]: null }
+  if (cc) w[`land/${cc}/${id}`] = null; if (user) w[`names/${user}`] = null
+  for (const o of others) { const [a, b] = id < o ? [id, o] : [o, id]; w[`friends/${id}/${o}`] = null; w[`friends/${o}/${id}`] = null; w[`talks/${o}/${id}`] = null; w[`chat/${a}/${b}`] = null; for (const k of ['c', 'i', 'r']) w[`box/${o}/${k}/${id}`] = null }
+  await update(ref(db), w)
+})

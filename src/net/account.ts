@@ -34,10 +34,15 @@ const nums = (v: unknown, list: readonly string[]) => Object.fromEntries(list.ma
 const str = (v: unknown, r: RegExp) => (typeof v === 'string' && r.test(v) ? v : undefined)
 const read = (v: Partial<Profile> & { note?: unknown; pal?: unknown }): Profile => ({ user: str(v.user, /^[a-z][a-z0-9_]{2,14}$/), cc: str(v.cc, /^[A-Z]{2}$/), ccAt: whole(v.ccAt), best: whole(v.best), bestw: whole(v.bestw), run: whole(v.run), runTop: whole(v.runTop), days: whole(v.days), dayAt: whole(v.dayAt), daysTop: whole(v.daysTop), dayGot: Math.min(DAYS.length, whole(v.dayGot)), sum: whole(v.sum), road: Math.min(ROAD.length, whole(v.road)), life: nums(v.life, LIFE), ach: nums(v.ach, SERIES.map(s => s.k)), day: whole(v.day), prog: str(v.prog, /^\d+:[\d,]+$/), task: [0, 1, 2, 3].map(i => whole((v.task as Record<number, unknown> | undefined)?.[i])), ref: str(v.ref, /^[A-Z0-9]{6}$/), from: str(v.from, /^[A-Z0-9]{6}$/), palIds: keys(v.pal), pals: keys(v.pal).length, used: keys(v.used), notes: notes(v.note), born: typeof v.born === 'string' && /^\d\d-\d\d$/.test(v.born) ? v.born : undefined, bday: v.bday, name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), pic: safePic(v.pic), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
 
+/** The owner may close an account for some days or for ever (until = 0). */
+export interface Ban { until: number; why: string }
+const closed = async (id: string): Promise<Ban | null> => { const v = (await get(ref(db, `ban/${id}`))).val() as Partial<Ban> | null; return v && (v.until === 0 || whole(v.until) > Date.now()) ? { until: whole(v.until), why: clean(String(v.why ?? '')) } : null }
+export const banned = () => line(() => closed(here().uid))
 /** Reads the account, and makes it on the first visit. */
 async function open(first: Change & { name: string; captain: number }): Promise<Profile> {
   const u = here()
   return line(async () => {
+    const no = await closed(u.uid); if (no) throw Object.assign(new Error('banned'), { ban: no })
     const s = await get(mine()); if (s.exists()) return read(s.val())
     const games = Math.min(300, whole(first.games)), name = clean(first.name || u.displayName || '').slice(0, 14).trim() || `قبطان ${100 + Math.floor(Math.random() * 900)}`
     const p = { name, captain: first.captain, oil: live().rules.welcome, xp: Math.min(3000, whole(first.xp)), games, wins: Math.min(games, whole(first.wins)) }
