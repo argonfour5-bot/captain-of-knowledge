@@ -12,7 +12,7 @@ import type { Link } from './link'
 import { botLook, emoteOf, tidy } from '../shop'
 import { safePic } from '../ui/pic'
 
-export const VERSION = 6
+export const VERSION = 7
 export interface Who { name: string; captain: number; look?: string; level?: number; pic?: string }
 export interface SeatInfo extends Who { on: boolean; bet?: boolean }
 /** Oil the players put on this match: the best of these seats takes all of it. */
@@ -100,6 +100,7 @@ export class HostRoom {
       if (raw.t === 'act') f.seat.take(raw.n, raw.v)
       else if (raw.t === 'use') f.seat.use(raw.h)
       else if (raw.t === 'bet') { if (!this.playing) { f.bet = raw.on === true && this.stake > 0; this.lobby() } }
+      else if (raw.t === 'oil') this.board?.refill(this.friends.indexOf(f) + 1)
       else if (raw.t === 'skip') this.skip(this.friends.indexOf(f) + 1)
       else if (raw.t === 'say' && typeof raw.text === 'string' && now - f.said > 900) { f.said = now; this.say(this.friends.indexOf(f) + 1, raw.text) }
     }
@@ -150,6 +151,7 @@ export class HostRoom {
     this.ready.add(seat)
     if (this.friends.every((f, i) => !f.link || this.ready.has(i + 1)) && this.ready.has(0)) this.board.skip(); else this.sync()
   }
+  refill() { this.board?.refill(0) }
   private say(from: number, raw: string) {
     const face = emoteOf(raw), text = face ? raw : mask(clean(raw)); if (!text || !live().features.chat || (!face && !live().features.freeText && !live().lists.phrases.includes(text))) return false
     this.lines = [...this.lines.slice(-39), { id: ++this.count, from, text }]
@@ -219,6 +221,7 @@ export class GuestRoom {
     const ctx: AskContext = { limit: () => 0, can: h => !!a.can?.[h], use: h => { this.link?.send({ t: 'use', h }); return true } }
     this.req = a.k === 'guess' ? { k: 'guess', a: a.a!, b: a.b!, done } : a.k === 'answer' || a.k === 'estimate' ? { k: a.k, ctx, done } : { k: a.k, done } as Req
   }
+  refill() { this.link?.send({ t: 'oil' }) }
   join(on: boolean) { this.link?.send({ t: 'bet', on }) }
   skip() { if (!this.waiting) { this.waiting = true; this.link?.send({ t: 'skip' }); this.draw() } }
   send(text: string) { const now = Date.now(); if (!clean(text) || now - this.said < 900) return false; this.said = now; this.link?.send({ t: 'say', text: clean(text) }); return true }

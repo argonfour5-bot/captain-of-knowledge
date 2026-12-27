@@ -39,6 +39,8 @@ let hidden = 0
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hidden = Date.now(); else if (Date.now() - hidden > 25000) awake() })
 const hold = () => { if (!users++) quick(); let on = true; return () => { if (on) { on = false; if (!--users) setTimeout(() => { if (!users) goOffline(db) }, 800) } } }
 
+/** Keeps the line open until the returned function is called. */
+export const stay = hold
 /** Runs one task on the open line. */
 export async function line<T>(f: () => Promise<T>): Promise<T> { const release = hold(); try { await online(); return await soon(f(), 15000) } finally { release() } }
 const parse = (v: unknown): unknown => { try { return typeof v === 'string' ? JSON.parse(v) : null } catch { return null } }
