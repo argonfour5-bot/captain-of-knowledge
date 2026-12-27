@@ -225,3 +225,9 @@ dialog select,.tops select,.ident select{width:100%;min-height:50px;border-radiu
 .streaks{display:flex;gap:14px;flex-wrap:wrap}.refill{min-height:44px;border-radius:12px;background:#1C6B52;font-weight:700;padding:6px 14px;display:flex;align-items:center;justify-content:center;gap:7px;width:100%}.refill:disabled{opacity:.5}
 .bolts{animation:bolts 2.6s steps(1) infinite}@keyframes bolts{0%,62%,70%,100%{opacity:1}64%,67%{opacity:.25}}.phoenix .wing{transform-box:fill-box;transform-origin:20% 90%;animation:wing .9s ease-in-out infinite alternate}@keyframes wing{from{transform:rotate(-7deg)}to{transform:rotate(9deg) scale(1.06)}}
 @media(prefers-reduced-motion:reduce){.bolts,.phoenix .wing{animation:none!important}}
+
+.dot.new,.count.green{background:#25C26B}.tlist .pmain{width:100%;background:#0A2730;border-radius:14px;padding:9px 11px}.tlist .pname{flex:1}.tlist .pname small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:start!important}.tlist .fresh{background:#14404C}.tlist .fresh small{color:var(--foam);font-weight:700}.twhen{display:grid;justify-items:end;gap:4px;flex:none}.twhen time{color:var(--dim);font-size:13px}.twhen .count{position:static}
+.pals .two2 button{font-size:14.5px;padding:4px 2px}.talk header>.icon:last-child{margin-inline-start:auto;flex:none}
+.judge,.reports{display:grid;gap:10px}.reports h2{display:flex;gap:8px;align-items:center}.reports .count{position:static}.reports .people li{gap:7px;background:#0A2730;border-radius:14px;padding:11px 13px}.evidence{max-height:60vh}.evidence small{color:var(--dim);font-size:12.5px}
+.ware{display:grid;gap:2px;border-bottom:1px solid #1A4F5C;padding:5px 0}.ware>span{display:flex;align-items:center;gap:8px}.ware input[inputmode]{width:96px;min-height:44px}.ware.own input[inputmode]{border-color:var(--gold)}.goods s{opacity:.65;margin-inline-start:5px}
+.closed{min-height:var(--h);align-content:center;text-align:center}

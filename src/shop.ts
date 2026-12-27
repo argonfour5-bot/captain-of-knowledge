@@ -31,7 +31,9 @@ export const FREE = ITEMS.filter(i => !/^[abcds]_/.test(i.id)).map(i => i.id)
 /** Won by playing, never sold. */
 export const EARNED = ITEMS.filter(i => i.id.startsWith('s_')).map(i => i.id)
 export const flagOf = (id?: string) => (id?.startsWith('a_f') && BY.get(id)?.shelf === 'flag' ? id.slice(3).toUpperCase() : undefined)
-export const price = (id: string) => { const r = live().rules; return ({ a: r.priceA, b: r.priceB, c: r.priceC, d: r.priceD } as Record<string, number>)[/^([abcd])_/.exec(id)?.[1] ?? ''] ?? 0 }
+/** The owner may give one thing its own price. */
+export const price = (id: string) => (EARNED.includes(id) ? 0 : live().prices[id] ?? stepPrice(id))
+export const stepPrice = (id: string) => { const r = live().rules; return ({ a: r.priceA, b: r.priceB, c: r.priceC, d: r.priceD } as Record<string, number>)[/^([abcd])_/.exec(id)?.[1] ?? ''] ?? 0 }
 let lands: Intl.DisplayNames | null = null
 export function itemName(id: string): string {
   const f = flagOf(id)

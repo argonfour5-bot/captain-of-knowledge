@@ -41,6 +41,8 @@ export interface Live {
   features: Record<(typeof FEATURES)[number], boolean>
   hidden: string[]
   shopOff: string[]
+  /** Prices of single things, where the owner wants another one than the price of the step. */
+  prices: Record<string, number>
   cats: Record<Category, boolean>
   texts: Partial<Record<Key, string>>
   captains: string[]
@@ -83,7 +85,7 @@ export function normalize(raw: unknown): Live {
     texts: Object.fromEntries(KEYS.map(k => [k, text(obj(r.texts)[k], 300)] as const).filter(([k, v]) => v && v !== ar[k])),
     captains: names(r.captains, CAPTAINS, 14), regions: names(r.regions, REGIONS, 40),
     colors: COLOR_DEFAULTS.map((c, i) => { const v = (Array.isArray(r.colors) ? r.colors : [])[i]; return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : c }),
-    hidden: list(r.hidden, [], 40, 2000), shopOff: list(r.shopOff, [], 20, 300), extra: extra.filter((q, i) => extra.findIndex(x => x.id === q.id) === i),
+    hidden: list(r.hidden, [], 40, 2000), shopOff: list(r.shopOff, [], 20, 300), prices: Object.fromEntries(Object.entries(obj(r.prices)).filter(([k, v]) => /^[abcd]_[a-z0-9]{2,16}$/.test(k) && typeof v === 'number' && v >= 1).slice(0, 400).map(([k, v]) => [k, num(v, 1, 1, 100000)])), extra: extra.filter((q, i) => extra.findIndex(x => x.id === q.id) === i),
   }
 }
 
