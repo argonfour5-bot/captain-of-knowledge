@@ -5,6 +5,7 @@ import { live } from '../live'
 import { clean } from '../ui/text'
 import { WEEK, addTally, cleanGift, dayOil, streak, taskOil, taskState, today, type Tally } from '../daily'
 import { levelGift } from '../levels'
+import { LIFE, MAX_LIFE, MAX_SUM, ROAD, SERIES, addMatch, roadReady, stateOf, type Life, type Series } from '../goals'
 import { known, tidy } from '../shop'
 import { safePic } from '../ui/pic'
 import { account, db, line, soon, withGoogle } from './fire'
@@ -15,8 +16,10 @@ export interface Profile { name: string; captain: number; oil: number; xp: numbe
   /** Day of the gift row, today's counts, and the day each task was paid. */
   day?: number; prog?: string; task: number[]
   /** Own invitation code, the code this player came with, and how many friends came. */
-  ref?: string; from?: string; pals: number; palIds: string[]; used: string[] }
-export interface Change { oil?: number; xp?: number; games?: number; wins?: number; add?: Tally; day?: number }
+  ref?: string; from?: string; pals: number; palIds: string[]; used: string[]
+  /** All scores added up, steps of the score road collected, lifetime counters, and achievement levels collected. */
+  sum: number; road: number; life: Life; ach: Partial<Record<Series['k'], number>> }
+export interface Change { oil?: number; xp?: number; games?: number; wins?: number; add?: Tally; day?: number; sum?: number; life?: Life }
 export interface GiftCode { code: string; n: number; item?: string; msg?: string; until: number; max: number; used: number }
 export const MAX_GAIN = 400
 const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0)
@@ -24,8 +27,9 @@ const here = () => { const u = account().currentUser; if (!u || u.isAnonymous) t
 const mine = () => ref(db, `users/${here().uid}`)
 const notes = (v: unknown): Note[] => (typeof v !== 'object' || !v ? [] : Object.entries(v as Record<string, Partial<Note>>).map(([id, x]) => ({ id, n: whole(x?.n), msg: clean(String(x?.msg ?? '')).slice(0, 120), item: known(String(x?.item)) ? String(x.item) : undefined, at: whole(x?.at) })).sort((a, b) => a.at - b.at))
 const keys = (v: unknown) => Object.keys(typeof v === 'object' && v ? v : {})
+const nums = (v: unknown, list: readonly string[]) => Object.fromEntries(list.map(k => [k, whole((v as Record<string, unknown> | undefined)?.[k])]))
 const str = (v: unknown, r: RegExp) => (typeof v === 'string' && r.test(v) ? v : undefined)
-const read = (v: Partial<Profile> & { note?: unknown; pal?: unknown }): Profile => ({ day: whole(v.day), prog: str(v.prog, /^\d+:[\d,]+$/), task: [0, 1, 2, 3].map(i => whole((v.task as Record<number, unknown> | undefined)?.[i])), ref: str(v.ref, /^[A-Z0-9]{6}$/), from: str(v.from, /^[A-Z0-9]{6}$/), palIds: keys(v.pal), pals: keys(v.pal).length, used: keys(v.used), notes: notes(v.note), born: typeof v.born === 'string' && /^\d\d-\d\d$/.test(v.born) ? v.born : undefined, bday: v.bday, name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), pic: safePic(v.pic), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
+const read = (v: Partial<Profile> & { note?: unknown; pal?: unknown }): Profile => ({ sum: whole(v.sum), road: Math.min(ROAD.length, whole(v.road)), life: nums(v.life, LIFE), ach: nums(v.ach, SERIES.map(s => s.k)), day: whole(v.day), prog: str(v.prog, /^\d+:[\d,]+$/), task: [0, 1, 2, 3].map(i => whole((v.task as Record<number, unknown> | undefined)?.[i])), ref: str(v.ref, /^[A-Z0-9]{6}$/), from: str(v.from, /^[A-Z0-9]{6}$/), palIds: keys(v.pal), pals: keys(v.pal).length, used: keys(v.used), notes: notes(v.note), born: typeof v.born === 'string' && /^\d\d-\d\d$/.test(v.born) ? v.born : undefined, bday: v.bday, name: String(v.name ?? ''), captain: whole(v.captain) % 4, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), pic: safePic(v.pic), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
 
 /** Reads the account, and makes it on the first visit. */
 async function open(first: Change & { name: string; captain: number }): Promise<Profile> {
@@ -34,7 +38,7 @@ async function open(first: Change & { name: string; captain: number }): Promise<
     const s = await get(mine()); if (s.exists()) return read(s.val())
     const games = Math.min(300, whole(first.games)), name = clean(first.name || u.displayName || '').slice(0, 14).trim() || `قبطان ${100 + Math.floor(Math.random() * 900)}`
     const p = { name, captain: first.captain, oil: live().rules.welcome, xp: Math.min(3000, whole(first.xp)), games, wins: Math.min(games, whole(first.wins)) }
-    await update(mine(), { ...p, at: serverTimestamp() }); return { ...p, at: Date.now(), look: '', own: [], notes: [], task: [0, 0, 0, 0], pals: 0, palIds: [], used: [] }
+    await update(mine(), { ...p, at: serverTimestamp() }); return { ...p, at: Date.now(), look: '', own: [], notes: [], task: [0, 0, 0, 0], pals: 0, palIds: [], used: [], sum: 0, road: 0, life: {}, ach: {} }
   })
 }
 type First = Parameters<typeof open>[0]
@@ -59,6 +63,13 @@ export const claimTasks = (slots: number[]) => line(async () => {
   const p = read((await get(mine())).val()), day = today(), ok = taskState(p, day).slots.filter(i => slots.includes(i)); if (!ok.length) return p
   const n = ok.reduce((a, i) => a + taskOil(i), 0), task = p.task.map((x, i) => (ok.includes(i) ? day : x))
   await update(mine(), { oil: increment(n), at: serverTimestamp(), ...Object.fromEntries(ok.map(i => [`task/${i}`, day])) }); return { ...p, oil: p.oil + n, task }
+})
+/** Pays one reached goal: the next step of the score road, or the next level of a series. The server checks the counters. */
+export const claimGoal = (k: Series['k'] | 'sum') => line(async () => {
+  const p = read((await get(mine())).val()), s = SERIES.find(x => x.k === k), x = s && stateOf(p, s); if (x ? !x.ready : !roadReady(p)) return p
+  const [n, item] = x ? [x.oil, x.item] : [ROAD[p.road][1], ROAD[p.road][2]], own = item && !p.own.includes(item) ? [...p.own, item] : p.own
+  await update(mine(), { ...(x ? { [`ach/${k}`]: x.level + 1, goal: k } : { road: p.road + 1 }), oil: increment(n), at: serverTimestamp(), ...(own !== p.own ? { [`own/${item}`]: true } : {}) })
+  return { ...p, oil: p.oil + n, own, ...(x ? { ach: { ...p.ach, [k]: x.level + 1 } } : { road: p.road + 1 }) }
 })
 /** A gift code. The server gives it once to each account, until its last day or its last use. */
 export const redeem = (raw: string) => line(async (): Promise<{ bad: string } | { p: Profile; n: number; item?: string; msg?: string }> => {
@@ -111,7 +122,7 @@ export const wear = (look: string) => line(async () => { const p = read((await g
 const box = () => `cok-results:${here().uid}`
 const waiting = (): (Change & { tries?: number })[] => { try { const v = JSON.parse(localStorage.getItem(box()) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
 const store = (v: Change[]) => { try { localStorage.setItem(box(), JSON.stringify(v.slice(-10))) } catch { /* private mode */ } }
-export function result(c: Change) { store([...waiting(), { oil: Math.min(MAX_GAIN, whole(c.oil)), xp: Math.min(200, whole(c.xp)), games: c.games ? 1 : 0, wins: c.wins ? 1 : 0, add: c.add, day: today() }]); return deliver() }
+export function result(c: Change) { store([...waiting(), { oil: Math.min(MAX_GAIN, whole(c.oil)), xp: Math.min(200, whole(c.xp)), games: c.games ? 1 : 0, wins: c.wins ? 1 : 0, add: c.add, day: today(), sum: Math.min(MAX_SUM, whole(c.sum)), life: Object.fromEntries(LIFE.filter(k => whole(c.life?.[k])).map(k => [k, Math.min(MAX_LIFE, whole(c.life![k]))])) }]); return deliver() }
 let busy: Promise<Profile | null> | null = null
 export const deliver = () => (busy ??= send().finally(() => { busy = null }))
 async function send(): Promise<Profile | null> {
@@ -120,7 +131,8 @@ async function send(): Promise<Profile | null> {
     try {
       last = await line(async () => {
         const p = read((await get(mine())).val()), xp = p.xp + (c.xp ?? 0), n = { oil: p.oil + Math.min(MAX_GAIN, (c.oil ?? 0) + levelGift(p.xp, xp)), xp, games: p.games + (c.games ?? 0), wins: p.wins + (c.wins ?? 0), ...(c.add && c.day === today() ? { prog: addTally(p.prog, c.add, c.day) } : {}) }
-        await update(mine(), { ...n, oil: increment(n.oil - p.oil), at: serverTimestamp() }); return { ...p, ...n }
+        const g = addMatch(p, c), life = Object.fromEntries(LIFE.filter(k => c.life?.[k]).map(k => [`life/${k}`, g.life[k]]))
+        await update(mine(), { ...n, ...life, ...(c.sum ? { sum: g.sum } : {}), oil: increment(n.oil - p.oil), at: serverTimestamp() }); return { ...g, ...n }
       })
       store(waiting().slice(1))
     } catch (e) {
