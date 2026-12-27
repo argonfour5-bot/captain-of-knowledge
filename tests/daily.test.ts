@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addTally, cleanGift, dayOil, dayTally, streak, taskState, tasksOf } from '../src/daily'
-import { HARD, bank, skipped, topics } from '../src/live'
+import { HARD, bank, setLive, skipped, topics } from '../src/live'
+import { COUNTS, TASKS, threeOf } from '../src/tasks'
 import { KEYS } from '../src/i18n/ar'
 const H = 3600000, now = Date.UTC(2026, 11, 26, 12)
 describe('gift every day', () => {
@@ -16,11 +17,21 @@ describe('gift every day', () => {
 })
 describe('tasks', () => {
   it('three different ones every day, each with a text', () => { for (let d = 20000; d < 20400; d++) { const x = tasksOf(d); expect(x.length).toBe(3); expect(new Set(x.map(q => q.k)).size).toBe(3); x.forEach(q => expect(KEYS).toContain(`q_${q.k}`)) } })
+  it('the list is long, and every task has a sentence', () => {
+    expect(TASKS.length).toBeGreaterThanOrEqual(30); expect(new Set(TASKS.map(x => x.id)).size).toBe(TASKS.length); TASKS.forEach(x => { expect(COUNTS).toContain(x.k); expect(x.n).toBeGreaterThan(0); expect(KEYS).toContain(`q_${x.k}`) })
+    expect(addTally(undefined, Object.fromEntries(COUNTS.map(c => [c, 5000])), 99999).length).toBeLessThan(60)
+  })
+  it('the owner chooses a day, and the other days choose by chance', () => {
+    const d = 20815, ids = ['world_1', 'rooms_2', 'games_5']; setLive({ tasks: { off: ['games_1'], plan: { [d]: ids, [d + 1]: ['games_1', 'games_1', 'nope'], bad: ids } } }); expect(tasksOf(d).map(x => x.id)).toEqual(ids)
+    for (let i = d + 1; i < d + 200; i++) { const x = tasksOf(i); expect(x.length).toBe(3); expect(new Set(x.map(q => q.k)).size).toBe(3); expect(x.map(q => q.id)).not.toContain('games_1') }
+    expect(threeOf(d, { off: TASKS.map(x => x.id), plan: {} }).length).toBe(3); setLive({})
+    const seen = new Set<string>(); let same = 0; for (let i = d; i < d + 60; i++) { const a = tasksOf(i).map(x => x.id), b = tasksOf(i + 1).map(x => x.id); a.forEach(x => seen.add(x)); if (a.join() === b.join()) same++ } expect(same).toBe(0); expect(seen.size).toBeGreaterThan(20)
+  })
   it('counts one day only', () => {
     const a = addTally(undefined, { games: 1, right: 4 }, 100), b = addTally(a, { games: 1, right: 2 }, 100); expect(dayTally(b, 100)).toMatchObject({ games: 2, right: 6, wins: 0 }); expect(dayTally(b, 101).games).toBe(0); expect(b).toMatch(/^[0-9]+:[0-9,]+$/)
   })
   it('pays each task once, and the extra only after all three', () => {
-    const d = 20813, prog = addTally(undefined, { games: 9, wins: 9, right: 99, took: 9, held: 9, hit: 9 }, d)
+    const d = 20813, prog = addTally(undefined, Object.fromEntries(COUNTS.map(c => [c, 200])), d)
     expect(taskState({ prog, task: [0, 0, 0, 0] }, d).slots).toEqual([0, 1, 2, 3]); expect(taskState({ prog, task: [d, d, d, d] }, d).slots).toEqual([]); expect(taskState({ task: [d - 1, 0, 0, 0] }, d).slots).toEqual([])
   })
 })
