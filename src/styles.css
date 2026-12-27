@@ -241,3 +241,4 @@ dialog select,.tops select,.ident select{width:100%;min-height:50px;border-radiu
 .crew{row-gap:9px}
 .dialbox:has(li:nth-child(6)) ol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dialbox:has(li:nth-child(6)) li{padding:4px 8px;gap:5px;font-size:14px;min-width:0;white-space:nowrap}
 .dialbox:has(li:nth-child(6)) li span{overflow:hidden;text-overflow:ellipsis}.seats:has(li:nth-child(5)) li{min-height:0;padding:4px 10px}
+.flagfind{width:100%;min-height:48px;border-radius:14px;border:2px solid #1E6170;background:#071A21;color:inherit;font:inherit;padding:0 14px}

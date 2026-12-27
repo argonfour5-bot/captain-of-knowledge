@@ -10,13 +10,15 @@ export type Shelf = Slot | 'emote'
 export const SHELVES: Shelf[] = ['hat', 'tower', 'emote', 'extra', 'back', 'flag', 'sail', 'arrow', 'title', 'win']
 export interface Item { id: string; shelf: Shelf }
 
-/** Flags of the countries that speak the game's three languages. More come with each new language. */
-export const FLAGS = 'LB SA AE EG JO SY IQ PS KW QA BH OM YE LY TN DZ MA SD SO DJ KM MR PT BR AO MZ CV GW ST TL US GB CA AU NZ IE ZA NG GH KE JM PH SG'.split(' ')
+let lands: Intl.DisplayNames | null = null
+export const landName = (cc: string) => { try { return (lands ??= new Intl.DisplayNames(['ar'], { type: 'region' })).of(cc) ?? cc } catch { return cc } }
+/** The countries of the game, for the account and for the flags: Arab countries first, then all the others by their Arabic name. */
+export const LANDS = [...'LB SY PS JO IQ SA AE KW QA BH OM YE EG SD LY TN DZ MA MR SO DJ KM'.split(' '), ...'AF AL AD AO AG AR AM AU AT AZ BS BD BB BY BE BZ BJ BT BO BA BW BR BN BG BF BI KH CM CA CV CF TD CL CN CO CG CD CR CI HR CU CY CZ DK DM DO EC SV GQ ER EE SZ ET FJ FI FR GA GM GE DE GH GR GD GT GN GW GY HT HN HU IS IN ID IR IE IT JM JP KZ KE KI KP KR XK KG LA LV LS LR LI LT LU MG MW MY MV ML MT MH MU MX FM MD MC MN ME MZ MM NA NR NP NL NZ NI NE NG MK NO PK PW PA PG PY PE PH PL PT RO RU RW KN LC VC WS SM ST SN RS SC SL SG SK SI SB ZA SS ES LK SR SE CH TW TJ TZ TH TL TG TO TT TR TM TV UG UA GB US UY UZ VU VA VE VN ZM ZW'.split(' ').map(c => [c, landName(c)]).sort((a, b) => a[1].localeCompare(b[1], 'ar')).map(x => x[0])]
 const IDS: Record<Shelf, string> = {
   hat: 'a_bandana a_beanie b_straw b_party b_chef c_tricorn c_diver d_crown s_laurel s_flame',
   extra: 'a_shades a_rose b_monocle b_medal c_parrot c_cat s_week s_world s_phoenix',
   back: 'a_dawn a_palm b_stars b_waves c_aurora d_rays s_galaxy s_storm',
-  flag: FLAGS.map(f => `a_f${f.toLowerCase()}`).join(' '),
+  flag: LANDS.map(f => `a_f${f.toLowerCase()}`).join(' '),
   emote: 'hi laugh cry think a_love a_wow a_sleep b_angry b_cool b_clap c_king c_fire c_67 d_call a_wink a_shy b_star b_yay c_rich s_dance',
   tower: 'a_wood a_candy b_castle b_pharos c_ice c_rocket d_palace d_dragon s_sun',
   sail: 'a_stripes a_sun b_moon b_fish c_star d_goldsail',
@@ -33,11 +35,12 @@ export const EARNED = ITEMS.filter(i => i.id.startsWith('s_')).map(i => i.id)
 export const flagOf = (id?: string) => (id?.startsWith('a_f') && BY.get(id)?.shelf === 'flag' ? id.slice(3).toUpperCase() : undefined)
 /** The owner may give one thing its own price. */
 export const price = (id: string) => (EARNED.includes(id) ? 0 : live().prices[id] ?? stepPrice(id))
-export const stepPrice = (id: string) => { const r = live().rules; return ({ a: r.priceA, b: r.priceB, c: r.priceC, d: r.priceD } as Record<string, number>)[/^([abcd])_/.exec(id)?.[1] ?? ''] ?? 0 }
-let lands: Intl.DisplayNames | null = null
+/** Flags have a price step of their own. The database rules know them by the same pattern. */
+export const isFlag = (id: string) => /^a_f[a-z]{2}$/.test(id)
+export const stepPrice = (id: string, r = live().rules) => (isFlag(id) ? r.priceF : ({ a: r.priceA, b: r.priceB, c: r.priceC, d: r.priceD } as Record<string, number>)[/^([abcd])_/.exec(id)?.[1] ?? ''] ?? 0)
 export function itemName(id: string): string {
   const f = flagOf(id)
-  if (f) { try { return (lands ??= new Intl.DisplayNames(['ar'], { type: 'region' })).of(f) ?? f } catch { return f } }
+  if (f) return landName(f)
   const k = `i_${id}` as Key; return KEYS.includes(k) ? t(k) : id
 }
 
