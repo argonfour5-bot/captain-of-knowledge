@@ -1,0 +1,58 @@
+§§src/styles.css bb9ec27bdb8e8aa76791
+§59138,0§/* The quick match and the challenge of the day */
+.fast button{position:relative}.fast .dot{position:absolute;top:8px;inset-inline-end:8px}
+.quiz .sheet{background:#F3F7F2;color:#0A2730;position:static;max-height:none;border-radius:20px;animation:none;display:grid}.quiz h1 small{font-size:18px;color:var(--gold)}
+.marks{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin:0;width:100%}.marks i{height:12px;border-radius:6px;background:#8FA9A855}.marks .now{background:var(--gold)}.marks .ok{background:#2FAE7F}.marks .no{background:var(--coral)}
+.quiz .intro{display:grid;gap:14px;font-size:18px}.quiz .intro p{margin:0}.quiz .intro ul{margin:0;padding-inline-start:22px;display:grid;gap:6px}.quiz .done{text-align:center;justify-items:stretch}.quiz .done h2{font-size:30px;color:var(--gold);margin:0}.quiz .done strong{font:400 84px/1 Lalezar}.quiz .done strong small{font-size:36px;color:var(--dim)}.quiz .done .gain{justify-content:center}.quiz .done a.big{text-align:center}
+.link.flag{justify-self:center;font-size:14px;min-height:40px;grid-column:1/-1}.sheet .link.flag,.fact .link.flag{background:none;color:#35606A;padding:0;font-weight:600;min-height:34px;text-decoration:underline}
+.whys{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* Celebrations with a whole body */
+.bubble.face:is(.c_leap,.c_sky,.c_rain) .emote{width:120px;max-width:none;animation:none}.em-body{overflow:visible}
+.lp-up,.lp-down,.lp-say,.lp-shade{transform-box:fill-box;transform-origin:50% 100%}.lp-up{animation:lpup 2.6s linear infinite}.lp-down{animation:lpdown 2.6s linear infinite}.lp-say{animation:lpsay 2.6s linear infinite;transform-origin:50% 50%}.lp-shade{animation:lpshade 2.6s linear infinite}
+@keyframes lpup{0%{opacity:1;transform:translateY(0) scaleY(.86)}8%{transform:translateY(0) scaleY(.8)}20%{transform:translateY(-22px) scaleX(1)}27%{transform:translateY(-28px) scaleX(0)}34%{opacity:1;transform:translateY(-22px) scaleX(-1)}42%{opacity:1;transform:translateY(-2px) scaleX(-1)}42.01%,100%{opacity:0;transform:none}}
+@keyframes lpdown{0%,42%{opacity:0;transform:none}42.01%{opacity:1;transform:scale(1.12,.82)}50%{transform:scale(.97,1.05)}56%,97%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes lpsay{0%,43%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1.25)}56%{transform:scale(1)}62%{transform:scale(1.06) rotate(-2deg)}70%{transform:scale(1) rotate(2deg)}94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes lpshade{0%,8%,42%,100%{transform:none}27%{transform:scaleX(.6)}}
+.sk-sway{animation:sksway 1.6s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 100%}@keyframes sksway{from{transform:rotate(-2.500deg)}to{transform:rotate(2.500deg)}}.sk-arms{animation:skarms .8s ease-in-out infinite alternate}@keyframes skarms{to{transform:translateY(-5px)}}.sk-rays{animation:lamp 1s ease-in-out infinite}
+.rn-bill{animation:rnfall 1.8s linear infinite}@keyframes rnfall{0%{transform:translateY(-26px);opacity:0}12%{opacity:1}85%{opacity:1}100%{transform:translateY(128px);opacity:0}}.rn-arm{animation:rnarm .32s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:0 100%}@keyframes rnarm{from{transform:rotate(-8deg)}to{transform:rotate(9deg)}}
+@media(prefers-reduced-motion:reduce){.lp-up{display:none}.lp-down,.lp-say,.sk-sway,.sk-arms,.sk-rays,.rn-arm,.rn-bill{animation:none!important}.rn-bill{transform:translateY(20px)}}
+.land .quiz{grid-template-columns:minmax(0,1fr)}.land .quiz>*{grid-column:1/-1;width:100%}.land .quiz .sheet{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto;gap:8px 16px;align-items:start}.land .quiz .sheet>*{grid-column:1;grid-row:auto}.land .quiz .sheet>.marks{grid-column:1/-1}.land .quiz .sheet>.opts{grid-column:2;grid-row:2/8;align-self:start}
+
+§§src/ui/App.tsx 105ed9a2711186018ef6
+§888,0§setPlace, §920,0§import { Quiz } from './Quiz'
+import { FlagQ } from './FlagQ'
+import { quizRun, TEN } from '../quiz'
+§1428,0§ QUICK_RIVALS,§1451,0§, quickRules§9206,6§, short = false) => {
+    // A quick match takes half the time, so its place gives half the prize.
+    const half = (n: number) => (short ? Math.ceil(n / 2) : n)§9315,0§half(§9375,0§)§9435,0§half(§9470,0§)§11563,0§const last = useRef(false), [quiz, setQuiz] = useState(() => location.hash === '#quiz'), [flagQ, setFlagQ] = useState<{ id: string; text: string } | null>(null)
+  useEffect(() => { if (location.hash === '#quiz') history.replaceState(null, '', location.pathname + location.search) }, [])
+  // Phones let a page make sound only after the first touch. From then on the menu has its music.
+  useEffect(() => { const f = () => { wake(); off() }, off = () => { removeEventListener('touchend', f); removeEventListener('click', f); removeEventListener('keydown', f) }; addEventListener('touchend', f); addEventListener('click', f); addEventListener('keydown', f); return off }, [])
+  §11584,24§short = false) => {
+    last.current = short
+    const stake = !short &&§11961,0§short ? quickRules() : undefined§12192,0§, short ? QUICK_RIVALS : 9§12973,2§, short); if (!short)§19857,0§ if (flagQ) setFlagQ(null); else§19985,0§quiz) setQuiz(false); else if (§21575,0§, net.quick§22261,0§const calm = !!g || quiz; useEffect(() => setPlace(calm ? 'match' : 'menu'), [calm])
+  const flag = set.features.flags && set.features.accounts && !OWNER_PREVIEW ? setFlagQ : undefined
+  const wish = r && over ? { names: net!.seats.filter(s => s.again).map(s => s.name), mine: !!r.guest?.seats[r.guest.me]?.again, ask: r.guest ? () => { play('tap'); r.guest!.again() } : undefined } : undefined
+  §22437,11§(!save.guest && !quiz)§22526,0§ && !quiz§26334,5§quiz && <Quiz me={me} took={took} flag={flag} sign={OWNER_PREVIEW || !set.features.accounts || save.signed ? undefined : () => setPage('sign')} back={() => setQuiz(false)} />}
+    {flagQ && <FlagQ q={flagQ} signed={!!save.signed} close={() => setFlagQ(null)} />}
+    {home && <Home quickly={set.features.quick ? () => { if (!save.taught) put({ taught: true }); void start(true) } : undefined} quiz={set.features.quiz ? () => { wake(); play('tap'); setQuiz(true) } : undefined}§27927,0§wish={wish} §27985,0§last.current§28050,0§ flag={flag}§30336,0§ quickly, quiz,§30474,0§ quickly?: () => void; quiz?: () => void;§33028,0§      {(quickly || quiz) && <div className="home2 fast">{quickly && <button disabled={busy} onClick={quickly}><Icon d="M13 2L4 14h7l-1 8 9-12h-7Z" /><span>{t('quick')}<small>{t('quickLine')}</small></span></button>}{quiz && <button className="tp" onClick={quiz}><Icon d="M12 2a10 10 0 100 20 10 10 0 000-20ZM12 6a6 6 0 100 12 6 6 0 000-12ZM12 10a2 2 0 100 4 2 2 0 000-4Z" /><span>{t('quiz')}<small>{quizRun().got.length >= TEN ? t('quizDone') : t('quizLine')}</small></span>{quizRun().got.length < TEN && <i className="dot" />}</button>}</div>}
+§37485,0§/** Emotes with a whole body and a sound of their own. */
+const BIG = ['c_leap', 'c_sky', 'c_rain']
+§38796,0§ flag,§38911,0§ flag?: (q: { id: string; text: string }) => void;§39539,4§const face = §39563,0§; if (face§39617,0§ else if (BIG.includes(face ?? '')) play('cheer');§39884,0§|| BIG.includes(emoteOf(newest.text) ?? '') §48025,0§flag={flag} §48095,0§ wish,§48150,0§ wish?: { names: string[]; mine: boolean; ask?: () => void };§48596,0§  const wishes = wish?.ask ? 0 : wish?.names.length ?? 0; useEffect(() => { if (wishes) { play('join'); buzz(40) } }, [wishes])
+§50090,0§{!!wish?.names.length && !wish.ask && <p className="cta wish" role="status">{t('wantAgain', { p: wish.names.join('، ') })}</p>}
+    §50118,0§wish?.ask ? <button className="big" disabled={wish.mine} onClick={wish.ask}>{t(wish.mine ? 'askedAgain' : 'askAgain')}</button> : 
+§§src/ui/Dial.tsx a801bdd164b4c0a78847
+§1286,0§  const many = P.length > 4
+§2449,2§(many ? 76 : 84)§2496,0§, 0, 180, -64, 116§2663,0§g transform={many ? 'scale(.65)' : undefined}><§2713,0§</g>
+§§src/ui/Friends.tsx 5564e4af93631e61259a
+§4407,0§    {live().features.quick && <fieldset className="seg"><legend>{t('pace')}</legend>{[false, true].map(q => <label key={`${q}`}><input type="radio" name="pace" checked={room.quick === q} onChange={() => room.setQuick(q)} /><span>{t(q ? 'paceQuick' : 'paceFull')}</span></label>)}</fieldset>}
+§5550,0§{room.quick && ` · ${t('paceQuick')}`}
+§§src/ui/Owner.tsx 23fec7a7b5acc70d728e
+§680,0§import { Flagged } from './FlagQ'
+§718,0§, setPlace§2809,0§local={local} §7319,0§  const [hear, setHear] = useState<'menu' | 'match'>('menu'); useEffect(() => () => setPlace('menu'), [])
+§7456,0§    <fieldset className="seg"><legend>{t('hear')}</legend>{(['menu', 'match'] as const).map(k => <label key={k}><input type="radio" name="hear" checked={hear === k} onChange={() => { wake(); setHear(k); setPlace(k) }} /><span>{t(k === 'menu' ? 'hearMenu' : 'hearSea')}</span></label>)}</fieldset>
+    <Switch label={t('menuMusic')} on={s.menu} set={menu => set({ menu })} />
+    <Range label={t('menuVol')} value={s.menuVol} lo={0} hi={100} def={45} unit="%" set={menuVol => set({ menuVol })} />
+§15618,8§, local }: Part & { local: boolean }§18600,0§!local && <Flagged live={live} put={put} open={open} />}{
+§§src/ui/Question.tsx a66f6c92eaeebd7f911b
+§1674,5§, flag }: { flag?: (q: { id: string; text: string }) => void;§5983,0§{flag && <button className="link flag" onClick={() => flag({ id: q.id, text: q.text })}>{t('flagQ')}</button>}
