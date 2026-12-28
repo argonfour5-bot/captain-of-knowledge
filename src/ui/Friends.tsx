@@ -40,6 +40,7 @@ export function HostLobby({ table, off, setOff, hard, setHard, room, code, go, b
     {pals}
     <Pics.Provider value={room.pics}><Seats seats={room.seats} size={room.size} me={0} /></Pics.Provider>
     <fieldset className="seg"><legend>{t('howMany')}</legend>{Array.from({ length: live().rules.maxPlayers - 1 }, (_, i) => i + 2).map(k => <label key={k}><input type="radio" name="size" checked={room.size === k} disabled={k < n} onChange={() => room.setSize(k)} /><span>{k}</span></label>)}</fieldset>
+    {live().features.quick && <fieldset className="seg"><legend>{t('pace')}</legend>{[false, true].map(q => <label key={`${q}`}><input type="radio" name="pace" checked={room.quick === q} onChange={() => room.setQuick(q)} /><span>{t(q ? 'paceQuick' : 'paceFull')}</span></label>)}</fieldset>}
     <Hardness value={hard} set={setHard} />
     <Topics off={off} set={setOff} />
     {table && <BetBox {...table} />}
@@ -50,6 +51,6 @@ export function GuestLobby({ table, room, back }: { table?: TableBet; room: Gues
   const joining = room.status === 'joining', [slow, setSlow] = useState(false)
   useEffect(() => { setSlow(false); if (!joining) return; const i = setTimeout(() => setSlow(true), 7000); return () => clearTimeout(i) }, [joining])
   return <main className="room"><header><h1>{t('friends')}</h1><button className="ghost" onClick={back}>{t('leave')}</button></header>
-    {joining ? <p className="cta" role="status">{t(!slow ? 'connecting' : room.inside ? 'hostAway' : 'slowLine')}</p> : <><p className="cta">{t('waitHost')}</p><Pics.Provider value={room.pics}><Seats seats={room.seats} size={room.size} me={room.me} /></Pics.Provider><p className="tip">{t('roomHard', { n: t(`hq_${room.hard}`) })}</p>{skipped(room.off).length > 0 && <p className="tip">{t('roomTopics', { n: skipped(room.off).map(c => t(c)).join('، ') })}</p>}{table && <BetBox {...table} />}</>}
+    {joining ? <p className="cta" role="status">{t(!slow ? 'connecting' : room.inside ? 'hostAway' : 'slowLine')}</p> : <><p className="cta">{t('waitHost')}</p><Pics.Provider value={room.pics}><Seats seats={room.seats} size={room.size} me={room.me} /></Pics.Provider><p className="tip">{t('roomHard', { n: t(`hq_${room.hard}`) })}{room.quick && ` · ${t('paceQuick')}`}</p>{skipped(room.off).length > 0 && <p className="tip">{t('roomTopics', { n: skipped(room.off).map(c => t(c)).join('، ') })}</p>}{table && <BetBox {...table} />}</>}
   </main>
 }

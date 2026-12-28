@@ -20,7 +20,7 @@ function Timer({ start, limit, over, race }: { start: number; limit: number; ove
 const Parts = ({ left }: { left: number }) => { const all = Math.max(CONFIG.walls, left); return <p className="parts" role="img" aria-label={t('wallsLeft', { n: left, m: all })}>{Array.from({ length: all }, (_, i) => <i key={i} className={i < left ? '' : 'gone'} />)}<span>{t('wallsLeft', { n: left, m: all })}</span></p> }
 const nf = (n: number, year: boolean) => (year ? `${n}` : n.toLocaleString('en-US'))
 
-export function Question({ m, ph, req, me, waiting, tip, onNext }: { m: Board; ph: Extract<Phase, { k: 'mcq' | 'est' }>; req: Req | null; me: number; waiting: boolean; tip?: React.ReactNode; onNext: () => void }) {
+export function Question({ m, ph, req, me, waiting, tip, onNext, flag }: { flag?: (q: { id: string; text: string }) => void; m: Board; ph: Extract<Phase, { k: 'mcq' | 'est' }>; req: Req | null; me: number; waiting: boolean; tip?: React.ReactNode; onNext: () => void }) {
   const [val, setVal] = useState(''), [mine, setMine] = useState<number | null>(null)
   useEffect(() => { setVal(''); setMine(null) }, [ph.q.id])
   // Here the faster captain wins when two arrows land equally close, so the captain's voice hurries everyone.
@@ -68,7 +68,7 @@ export function Question({ m, ph, req, me, waiting, tip, onNext }: { m: Board; p
     {ph.k === 'est' && over && <Dial m={m} ph={ph} fmt={n => nf(n, year)} />}
 
     {over ? <div className="fact"><p>{ph.k === 'mcq' && ph.players.includes(me) && <b>{ph.replies![me].value === null ? t('late') : ph.replies![me].value === ph.q.right ? t('yes') : t('no')}. </b>}
-      {ph.k === 'mcq' && guess !== undefined && winner.length === 1 && <b>{guess === winner[0] ? t('guessOk') : t('guessNo')}. </b>}{q.fact}</p><button disabled={waiting} onClick={onNext}>{t(waiting ? 'waitAll' : 'next')}</button></div>
+      {ph.k === 'mcq' && guess !== undefined && winner.length === 1 && <b>{guess === winner[0] ? t('guessOk') : t('guessNo')}. </b>}{q.fact}</p><button disabled={waiting} onClick={onNext}>{t(waiting ? 'waitAll' : 'next')}</button>{flag && <button className="link flag" onClick={() => flag({ id: q.id, text: q.text })}>{t('flagQ')}</button>}</div>
       : <footer>
         {ctx && tools.map(h => <button key={h} className="tool" disabled={!ctx.can(h)} onClick={() => { play('helper'); ctx.use(h) }}><Icon d={HELP_ICON[h]} /><span>{t(h)}<small>{t(`${h}Note`, { n: CONFIG.hourglassMs / 1000 })}</small></span><span className="cost">{CONFIG.helperCost[h]}<Drop /></span></button>)}
         {req?.k === 'guess' && <div className="guess"><p>{t('guess')}</p>{[req.a, req.b].map(p => <button key={p} style={{ borderColor: COLORS[P[p].captain] }} onClick={() => { play('tap'); req.done(p) }}><Captain c={P[p].captain} look={P[p].look} />{P[p].name}</button>)}</div>}

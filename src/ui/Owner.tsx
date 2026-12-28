@@ -9,7 +9,8 @@ import { taskText, today } from '../daily'
 import { TASKS, taskById, threeOf, type Task } from '../tasks'
 import { Codes } from './Codes'
 import { EARNED, FREE, ITEMS, SHELVES, itemName, stepPrice } from '../shop'
-import { SOUND_NAMES, play, refreshSea, wake } from './sound'
+import { Flagged } from './FlagQ'
+import { SOUND_NAMES, play, refreshSea, setPlace, wake } from './sound'
 
 const TABS = ['notes', 'texts', 'rules', 'questions', 'sounds', 'look', 'shop', 'tasks', 'switches', 'players', 'codes'] as const
 const same = (a: Live, b: Live) => JSON.stringify(a) === JSON.stringify(b)
@@ -27,7 +28,7 @@ export function Owner({ save, back, local, extra }: { extra?: React.ReactNode; s
     {tab === 'notes' && <Notes live={live} put={put} />}
     {tab === 'sounds' && <Sounds live={live} put={put} />}
     {tab === 'rules' && <section><p className="hint">{t('rulesHint')}</p>{Object.entries(GROUPS).map(([g, keys]) => <details key={g} open={g === 'war'}><summary>{t(`g_${g}` as Key)}</summary>{(keys as readonly Rule[]).map(k => <Range key={k} label={t(`r_${k}` as Key)} value={live.rules[k]} lo={RULES[k][1]} hi={RULES[k][2]} def={RULES[k][0]} set={v => put({ rules: { ...live.rules, [k]: v } })} />)}</details>)}</section>}
-    {tab === 'questions' && <Questions live={live} put={put} />}
+    {tab === 'questions' && <Questions live={live} put={put} local={local} />}
     {tab === 'texts' && <Texts live={live} put={put} />}
     {tab === 'look' && <Look live={live} put={put} />}
     {tab === 'shop' && <Goods live={live} put={put} />}
@@ -70,8 +71,12 @@ function List({ name, items, set }: { name: ListName; items: string[]; set: (v: 
 }
 function Sounds({ live, put }: Part) {
   const s = live.sound, set = (p: Partial<Live['sound']>) => put({ sound: { ...s, ...p } }), one = (k: SoundKey, p: Partial<Live['sound']['each'][SoundKey]>) => set({ each: { ...s.each, [k]: { ...s.each[k], ...p } } })
+  const [hear, setHear] = useState<'menu' | 'match'>('menu'); useEffect(() => () => setPlace('menu'), [])
   return <section>
     <Range label={t('master')} value={s.master} lo={0} hi={150} def={100} unit="%" set={master => set({ master })} />
+    <fieldset className="seg"><legend>{t('hear')}</legend>{(['menu', 'match'] as const).map(k => <label key={k}><input type="radio" name="hear" checked={hear === k} onChange={() => { wake(); setHear(k); setPlace(k) }} /><span>{t(k === 'menu' ? 'hearMenu' : 'hearSea')}</span></label>)}</fieldset>
+    <Switch label={t('menuMusic')} on={s.menu} set={menu => set({ menu })} />
+    <Range label={t('menuVol')} value={s.menuVol} lo={0} hi={100} def={45} unit="%" set={menuVol => set({ menuVol })} />
     <Switch label={t('music')} on={s.music} set={music => set({ music })} />
     <Range label={t('musicVol')} value={s.musicVol} lo={0} hi={100} def={40} unit="%" set={musicVol => set({ musicVol })} />
     <fieldset className="seg"><legend>{t('style')}</legend>{(['soft', 'clear', 'arcade'] as const).map(k => <label key={k}><input type="radio" name="style" checked={s.style === k} onChange={() => set({ style: k })} /><span>{t(`s_${k}` as Key)}</span></label>)}</fieldset>
@@ -118,7 +123,7 @@ function Plan({ live, put }: Part) {
 }
 type Draft = { id: string; type: 'mcq' | 'est'; cat: Category; diff: number; text: string; right: string; w1: string; w2: string; w3: string; answer: string; unit: string; fact: string; from?: string }
 const blank = (): Draft => ({ id: `x-${Date.now().toString(36)}`, type: 'mcq', cat: 'geo', diff: 2, text: '', right: '', w1: '', w2: '', w3: '', answer: '', unit: '', fact: '' })
-function Questions({ live, put }: Part) {
+function Questions({ live, put, local }: Part & { local: boolean }) {
   const [find, setFind] = useState(''), [cat, setCat] = useState<Category | ''>(''), [d, setD] = useState<Draft | null>(null), [bad, setBad] = useState(false), [more, setMore] = useState(25)
   const all = useMemo(() => [...[...live.extra].reverse(), ...BANK.mcq, ...BANK.est], [live.extra])
   const shown = all.filter(q => (!cat || q.cat === cat) && (!find || q.text.includes(find)))
@@ -139,7 +144,7 @@ function Questions({ live, put }: Part) {
     <Range label={t('qDiff')} value={d.diff} lo={1} hi={5} def={2} set={diff => setD({ ...d, diff })} />
     {bad && <p className="oops" role="alert">{t('qBad')}</p>}
     <div className="two"><button className="big" onClick={keep}>{t('qSave')}</button><button className="ghost" onClick={() => setD(null)}>{t('cancel')}</button></div></section>
-  return <section><button className="big" onClick={() => { setBad(false); setD(blank()) }}>{t('qNew')}</button>{topics}
+  return <section><button className="big" onClick={() => { setBad(false); setD(blank()) }}>{t('qNew')}</button>{!local && <Flagged live={live} put={put} open={open} />}{topics}
     <div className="search"><input id="find" value={find} placeholder={t('search')} aria-label={t('search')} onChange={e => { setFind(e.target.value); setMore(25) }} /><select aria-label={t('qCat')} value={cat} onChange={e => { setCat(e.target.value as Category | ''); setMore(25) }}><option value="">{t('all')}</option>{CATEGORIES.map(c => <option key={c} value={c}>{t(c)}</option>)}</select></div>
     <p className="hint">{t('qCount', { n: shown.length, m: live.hidden.length })}</p>
     <ul className="qs">{shown.slice(0, more).map(q => { const own = q.id.startsWith('x-'), off = live.hidden.includes(q.id); return <li key={q.id} className={off ? 'off' : ''}><button className="word" onClick={() => open(q)}><b>{q.text}</b><small>{t(q.cat)} · {q.type === 'mcq' ? q.right : `${q.answer} ${q.unit}`}{own ? ` · ${t('mine')}` : ''}</small></button>

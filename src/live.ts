@@ -7,7 +7,7 @@ import { CATEGORIES, type Bank, type Category, type Choice, type Estimate } from
 import { KEYS, TEXT, ar, type Key } from './i18n/ar'
 import { BANK } from './questions/ar'
 
-const NAMES = ['tap', 'arrow', 'right', 'wrong', 'tick', 'timeup', 'night', 'bell', 'sail', 'claim', 'taken', 'lost', 'defend', 'helper', 'chat', 'join', 'win', 'lose', 'tock', 'drum', 'score', 'crumble', 'ring', 'voice', 'unlock'] as const
+const NAMES = ['tap', 'arrow', 'right', 'wrong', 'tick', 'timeup', 'night', 'bell', 'sail', 'claim', 'taken', 'lost', 'defend', 'helper', 'chat', 'join', 'win', 'lose', 'tock', 'drum', 'score', 'crumble', 'ring', 'voice', 'unlock', 'cheer'] as const
 export type SoundKey = (typeof NAMES)[number]
 /** Match numbers: [default, lowest, highest]. */
 export const RULES = {
@@ -16,7 +16,7 @@ export const RULES = {
   chain: [20, 0, 500], oil: [10, 0, 200], held: [50, 0, 1000], homeHit: [100, 0, 1000], lastNight: [100, 0, 1000], spyglass: [2, 0, 8], hourglass: [1, 0, 8], extraSec: [6, 2, 20],
   buyMax: [2, 0, 5], buyOil: [2, 1, 5], buyCost: [20, 1, 500],
   maxStake: [3, 1, 5], oilRight: [1, 0, 3], oilGuess: [1, 0, 3], fogOil: [1, 0, 5], reefDiff: [3, 1, 4], revealSec: [6, 3, 15], easyPct: [62, 20, 100], mediumPct: [80, 20, 100], hardPct: [95, 20, 100],
-  welcome: [100, 0, 500], daily: [20, 0, 200], birth: [100, 0, 400], task: [25, 0, 100], pal: [100, 0, 300], place1: [15, 0, 100], place2: [8, 0, 100], place3: [4, 0, 100], place4: [2, 0, 100], betA: [10, 1, 100], betB: [25, 1, 100], betC: [50, 1, 100], betEasy: [50, 0, 200], betMedium: [100, 0, 200], betHard: [150, 0, 200],
+  quiz: [3, 0, 10], welcome: [100, 0, 500], daily: [20, 0, 200], birth: [100, 0, 400], task: [25, 0, 100], pal: [100, 0, 300], place1: [15, 0, 100], place2: [8, 0, 100], place3: [4, 0, 100], place4: [2, 0, 100], betA: [10, 1, 100], betB: [25, 1, 100], betC: [50, 1, 100], betEasy: [50, 0, 200], betMedium: [100, 0, 200], betHard: [150, 0, 200],
   priceF: [150, 1, 5000], priceA: [40, 1, 2000], priceB: [100, 1, 2000], priceC: [250, 1, 5000], priceD: [600, 1, 5000],
   lvFirst: [40, 10, 1000], lvMore: [10, 0, 200], lvOil: [20, 0, 100], lvBig: [60, 0, 200],
 } as const
@@ -24,12 +24,12 @@ export const RULES = {
 export const GROUPS = {
   war: ['maxPlayers', 'nights', 'walls', 'shareA', 'shareB', 'shareC', 'tideSec', 'answerSec', 'targetSec', 'revealSec', 'reefDiff'], points: ['home', 'normal', 'reef', 'pearl', 'chain', 'oil', 'held', 'homeHit', 'lastNight'],
   matchOil: ['startOil', 'maxOil', 'maxStake', 'oilRight', 'oilGuess', 'fogOil', 'spyglass', 'hourglass', 'extraSec', 'buyMax', 'buyOil', 'buyCost'], bots: ['easyPct', 'mediumPct', 'hardPct'],
-  tank: ['welcome', 'daily', 'task', 'pal', 'birth', 'place1', 'place2', 'place3', 'place4', 'betA', 'betB', 'betC', 'betEasy', 'betMedium', 'betHard'], shop: ['priceF', 'priceA', 'priceB', 'priceC', 'priceD'], levels: ['lvFirst', 'lvMore', 'lvOil', 'lvBig'],
+  tank: ['welcome', 'daily', 'quiz', 'task', 'pal', 'birth', 'place1', 'place2', 'place3', 'place4', 'betA', 'betB', 'betC', 'betEasy', 'betMedium', 'betHard'], shop: ['priceF', 'priceA', 'priceB', 'priceC', 'priceD'], levels: ['lvFirst', 'lvMore', 'lvOil', 'lvBig'],
 } as const satisfies Record<string, readonly string[]>
 /** The colours the owner can change: five of the screens, then one for each captain. */
 export const COLOR_DEFAULTS = ['#071A21', '#0B2F3A', '#FFC45C', '#FF6B57', '#62DDB4', '#FFC45C', '#FF6B57', '#62DDB4', '#AE9BFF', '#4AA8FF', '#FF86CF', '#B5D93A', '#DDE6EA']
 export type Rule = keyof typeof RULES
-export const FEATURES = ['chat', 'freeText', 'friends', 'vibration', 'accounts', 'mustSign', 'bets', 'shop', 'photos', 'social', 'messages'] as const
+export const FEATURES = ['chat', 'freeText', 'friends', 'vibration', 'accounts', 'mustSign', 'bets', 'shop', 'photos', 'social', 'messages', 'quick', 'quiz', 'flags'] as const
 const OFF = new Set<string>(['mustSign'])
 export const LISTS = ['phrases', 'botHello', 'botReply', 'botGood', 'botBad', 'blocked'] as const
 export type ListName = (typeof LISTS)[number]
@@ -37,7 +37,7 @@ export type ListName = (typeof LISTS)[number]
 export interface Live {
   notice: string
   lists: Record<ListName, string[]>
-  sound: { master: number; music: boolean; musicVol: number; style: 'soft' | 'clear' | 'arcade'; each: Record<SoundKey, { on: boolean; vol: number; pitch: number }> }
+  sound: { master: number; music: boolean; musicVol: number; menu: boolean; menuVol: number; style: 'soft' | 'clear' | 'arcade'; each: Record<SoundKey, { on: boolean; vol: number; pitch: number }> }
   rules: Record<Rule, number>
   features: Record<(typeof FEATURES)[number], boolean>
   hidden: string[]
@@ -80,7 +80,7 @@ export function normalize(raw: unknown): Live {
   return {
     notice: text(r.notice, 140), lists, rules,
     sound: {
-      master: num(s.master, 100, 0, 150), music: bool(s.music, true), musicVol: num(s.musicVol, 40, 0, 100), style: s.style === 'clear' || s.style === 'arcade' ? s.style : 'soft',
+      master: num(s.master, 100, 0, 150), music: bool(s.music, true), musicVol: num(s.musicVol, 40, 0, 100), menu: bool(s.menu, true), menuVol: num(s.menuVol, 45, 0, 100), style: s.style === 'clear' || s.style === 'arcade' ? s.style : 'soft',
       each: Object.fromEntries(NAMES.map(n => { const x = obj(e[n]); return [n, { on: bool(x.on, true), vol: num(x.vol, 100, 0, 200), pitch: num(x.pitch, 100, 50, 200) }] })) as Live['sound']['each'],
     },
     features: Object.fromEntries(FEATURES.map(k => [k, bool(f[k], !OFF.has(k))])) as Live['features'],
@@ -109,6 +109,9 @@ export function setLive(raw: unknown) {
 const watch = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export const useLive = () => useSyncExternalStore(watch, live)
 
+/** The quick match: two rounds, bigger shares and shorter clocks. Everything else stays as the owner set it. */
+export const QUICK_RIVALS = 2
+export const quickRules = (r: Record<Rule, number> = now.rules): Record<Rule, number> => ({ ...r, nights: Math.min(2, r.nights), walls: Math.min(2, r.walls), shareA: 5, shareB: 4, shareC: 3, tideSec: Math.min(12, r.tideSec), answerSec: Math.min(10, r.answerSec), targetSec: Math.min(15, r.targetSec), revealSec: Math.min(4, r.revealSec) })
 /** Puts the owner's numbers in the rules. Called when a match starts, never in the middle of one. */
 export function applyRules(r: Record<Rule, number> = now.rules) {
   Object.assign(CONFIG, {

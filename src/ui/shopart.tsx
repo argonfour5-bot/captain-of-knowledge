@@ -87,6 +87,9 @@ export function ArrowTail({ id, c, deep }: { id?: string; c: string; deep: strin
 /** Emotes: a little drop of lamp oil with a lot of feelings. */
 export function Emote({ id }: { id: string }) {
   if (id === 'd_call') return <Call />
+  if (id === 'c_leap') return <Leap />
+  if (id === 'c_sky') return <Sky />
+  if (id === 'c_rain') return <Rain />
   const line = { fill: 'none', stroke: '#2B1A02', strokeWidth: 4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }, tear = '#5CC4F2'
   const dots = <g fill="#2B1A02"><circle cx="39" cy="57" r="4.500" /><circle cx="61" cy="57" r="4.500" /></g>, happy = <path {...line} d="M33 58q6-8 12 0M55 58q6-8 12 0" />
   const body = id === 'b_angry' ? '#F2694F' : id === 'c_fire' ? '#FF9A3D' : id === 'a_wow' ? '#FFD98A' : G
@@ -117,6 +120,27 @@ export function Emote({ id }: { id: string }) {
     {face[id]}
   </svg>
 }
+// Celebrations with a whole body. The drop of oil is our own hero, no real person is drawn.
+const INK = '#2B1A02', limb = (d: string, w = 8) => <><path d={d} fill="none" stroke={INK} strokeWidth={w + 5} strokeLinecap="round" strokeLinejoin="round" /><path d={d} fill="none" stroke={G} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" /></>
+const Torso = () => <><path d="M46 70H74Q80 86 74 98H46Q40 86 46 70Z" fill="#EAF4F1" stroke={INK} strokeWidth="3" /><path d="M44 78H76M43 87H77" stroke="#1F6E7E" strokeWidth="5" /></>
+const Head = ({ children }: { children: React.ReactNode }) => <><path d="M60 6C70 24 88 32 88 52A28 26 0 0132 52C32 32 50 24 60 6Z" fill={G} stroke={INK} strokeWidth="3.500" /><path d="M43 38Q39 43 38 49" stroke="#fff" strokeWidth="4.500" strokeLinecap="round" fill="none" opacity=".6" />{children}</>
+const shout = <path d="M48 57H72Q71 73 60 73T48 57Z" fill="#7A2618" stroke={INK} strokeWidth="3" />, joy = <path d="M43 50q6-8 11 0M66 50q6-8 11 0" fill="none" stroke={INK} strokeWidth="4" strokeLinecap="round" />
+/** Run, turn in the air, land wide and shout. */
+const Leap = () => <svg className="emote em-c_leap em-body" viewBox="-14 -22 148 156" aria-hidden="true"><ellipse className="lp-shade" cx="60" cy="126" rx="34" ry="5" fill="#071A21" opacity=".45" />
+  <g className="lp-up">{limb('M50 96L44 110L54 118')}{limb('M70 96L78 108L70 118')}{limb('M46 76L34 58L40 40')}{limb('M74 76L86 58L80 40')}<Torso /><Head>{joy}{shout}</Head></g>
+  <g className="lp-down">{limb('M50 96L36 110L30 122', 9)}{limb('M70 96L84 110L90 122', 9)}{limb('M46 76L26 86L14 102')}{limb('M74 76L94 86L106 102')}<Torso /><Head><path d="M42 47l12 5M78 47l-12 5" stroke={INK} strokeWidth="4" strokeLinecap="round" />{shout}</Head><path d="M8 124l-9 4M112 124l9 4M4 112l-10-2M116 112l10-2" stroke="#EAF4F1" strokeWidth="4" strokeLinecap="round" /></g>
+  <text className="lp-say" x="60" y="-4" textAnchor="middle" direction="rtl" fontFamily="Lalezar,sans-serif" fontSize="30" fill="#fff" stroke={INK} strokeWidth="6" paintOrder="stroke">سيييي!</text></svg>
+/** Both hands and both eyes to the sky: this one was for somebody up there. */
+const Sky = () => <svg className="emote em-c_sky em-body" viewBox="-14 -22 148 156" aria-hidden="true"><g className="sk-rays" stroke="#FFE45C" strokeWidth="5" strokeLinecap="round"><path d="M60 -20V-8M22 -14l5 10M98 -14l-5 10M-6 8l10 6M126 8l-10 6" /></g>
+  <ellipse cx="60" cy="126" rx="30" ry="5" fill="#071A21" opacity=".45" /><g className="sk-sway">{limb('M52 96V120')}{limb('M68 96V120')}<Torso /><g className="sk-arms">{limb('M46 76L22 62L18 26')}{limb('M74 76L98 62L102 26')}{limb('M18 26V10', 4)}{limb('M102 26V10', 4)}</g><g transform="rotate(-7 60 60)"><Head><path d="M43 44q6-7 11 0M66 44q6-7 11 0" fill="none" stroke={INK} strokeWidth="4" strokeLinecap="round" /><path d="M49 60q11 9 22 0" fill="none" stroke={INK} strokeWidth="4" strokeLinecap="round" /></Head></g></g>
+  <path className="em-up" d={star(110, 0, 9)} fill="#FFF3CF" stroke={INK} strokeWidth="2" /><path className="em-up" d={star(8, -4, 7)} fill="#FFF3CF" stroke={INK} strokeWidth="2" /></svg>
+const Bill = ({ x, d, r }: { x: number; d: number; r: number }) => <g className="rn-bill" style={{ animationDelay: `${d}s` }}><g transform={`translate(${x} 0) rotate(${r})`}><rect x="-14" y="-8" width="28" height="16" rx="2.500" fill="#62DDB4" stroke={INK} strokeWidth="2.500" /><path d="M0-6C3-2 5 0 5 2.500A5 4 0 01-5 2.500C-5 0-3-2 0-6Z" fill={G} stroke={INK} strokeWidth="1.500" /></g></g>
+/** Too much money to hold. */
+const Rain = () => <svg className="emote em-c_rain em-body" viewBox="-14 -22 148 156" aria-hidden="true"><ellipse cx="60" cy="126" rx="34" ry="5" fill="#071A21" opacity=".45" />
+  {[[2, 0, 12], [32, -.9, -18], [92, -.45, 20], [118, -1.3, -10]].map(b => <Bill key={b[0]} x={b[0]} d={b[1]} r={b[2]} />)}
+  {limb('M50 96L46 120')}{limb('M70 96L74 120')}<Torso />{limb('M46 76L28 88L42 96')}<g className="rn-arm">{limb('M74 76L96 66L104 46')}<g transform="translate(106 40)">{[-24, 0, 24].map(a => <g key={a} transform={`rotate(${a})`}><rect x="-9" y="-26" width="18" height="28" rx="2.500" fill="#62DDB4" stroke={INK} strokeWidth="2.500" /></g>)}</g></g>
+  <Head><path d="M36 42H84V46H82Q81 58 71 58T61 46H59Q58 58 48 58T38 46H36Z" fill="#111A1F" stroke={INK} strokeWidth="2" /><path d="M43 46l5 7M66 46l5 7" stroke="#7FD3D8" strokeWidth="3" /><path d="M49 63H73Q71 74 61 74T49 63Z" fill="#fff" stroke={INK} strokeWidth="3" /></Head>
+  {[[18, -.6, 8], [74, -1.6, -14], [104, -.2, 16]].map(b => <Bill key={b[0]} x={b[0]} d={b[1]} r={b[2]} />)}</svg>
 /** The call: our own silly sailor with a phone that is far too big for him. The words are a saying that went around the Arab internet. */
 function Call() {
   const o = { stroke: '#2B1A02', strokeWidth: 4, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }

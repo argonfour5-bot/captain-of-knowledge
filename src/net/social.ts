@@ -139,3 +139,8 @@ export const erase = (id: string) => line(async () => {
   for (const o of others) { const [a, b] = id < o ? [id, o] : [o, id]; w[`friends/${id}/${o}`] = null; w[`friends/${o}/${id}`] = null; w[`talks/${o}/${id}`] = null; w[`chat/${a}/${b}`] = null; for (const k of ['c', 'i', 'r']) w[`box/${o}/${k}/${id}`] = null }
   await update(ref(db), w)
 })
+
+// ---- Questions that players complain about ----
+export const flagQuestion = (id: string, why: number) => line(() => update(ref(db, `qflag/${id}/${me()}`), { r: why, at: serverTimestamp() }))
+export const flagged = () => line(async () => Object.entries(obj((await get(ref(db, 'qflag'))).val())).map(([id, v]) => { const why: Record<number, number> = {}; let n = 0; for (const x of Object.values(obj(v))) { const r = num((x as { r?: unknown }).r); why[r] = (why[r] ?? 0) + 1; n++ } return { id, n, why } }).sort((a, b) => b.n - a.n).slice(0, 200))
+export const unflag = (id: string) => line(() => update(ref(db, 'qflag'), { [id]: null }))

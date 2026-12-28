@@ -1,5 +1,6 @@
 // Original tones made in the browser: no audio files, no licences. The owner can tune each one from the control panel.
 import { live } from '../live'
+import theme from '../music/menu.mp3?url'
 type Note = [freq: number, at: number, len: number, vol: number, to?: number]
 /** One short recipe for each thing that happens in the game. */
 const SOUNDS = {
@@ -30,6 +31,8 @@ const SOUNDS = {
   voice: [],
   // Something new is yours: a quick climb, a bright chord and a little glitter.
   unlock: [[523, 0, 0.12, 0.07], [659, 0.09, 0.12, 0.07], [784, 0.18, 0.12, 0.07], [1047, 0.3, 0.9, 0.09], [784, 0.3, 0.9, 0.06], [659, 0.3, 0.9, 0.06], [131, 0.3, 0.8, 0.1], [2093, 0.5, 0.12, 0.03], [2637, 0.62, 0.12, 0.03], [3136, 0.74, 0.3, 0.03]],
+  // A run-up, a heavy landing and a stadium that answers.
+  cheer: [[300, 0, 0.42, 0.07, 640], [303, 0, 0.42, 0.05, 646], [130, 0.46, 0.34, 0.3, 44], [523, 0.5, 1, 0.07, 494], [659, 0.5, 1, 0.06, 622], [784, 0.52, 1, 0.06, 740], [527, 0.54, 1, 0.05, 497], [1568, 0.6, 0.5, 0.015]],
 } satisfies Record<string, Note[]>
 export type SoundName = keyof typeof SOUNDS
 export const SOUND_NAMES = Object.keys(SOUNDS) as SoundName[]
@@ -91,11 +94,32 @@ export async function say(line: Line, force = false) {
 export function drums() { play('drum'); const i = setInterval(() => play('drum'), 1000); return () => clearInterval(i) }
 export const buzz = (ms: number | number[]) => { try { if (live().features.vibration) navigator.vibrate?.(ms) } catch { /* not on this phone */ } }
 
+// The menu has its own music, written for this game (it is made by a script, note by note). The match keeps the sea.
+type Place = 'menu' | 'match'
+let place: Place = 'menu', song: { gain: GainNode; stop: () => void } | null = null, asking = false
+/** Exactly 24 bars. The file is a little longer, so the loop has no gap on any phone. */
+const ROUND = 55.384625850340136
+export function setPlace(p: Place) { if (p === place) return; place = p; tide() }
+const seen = () => typeof document === 'undefined' || document.visibilityState === 'visible'
+function menu() {
+  const s = live().sound, wants = () => { const x = live().sound; return place === 'menu' && music && x.menu && x.menuVol > 0 && !!ctx && seen() }
+  if (!wants()) { song?.stop(); song = null; return }
+  const c = ctx!, level = (s.menuVol / 100) * 0.7
+  if (song) { song.gain.gain.setTargetAtTime(level, c.currentTime, 0.3); return }
+  if (asking) return; asking = true
+  clip(theme).then(buf => {
+    asking = false; if (!wants() || song) return
+    const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buf; src.loop = true; src.loopStart = 0.1; src.loopEnd = 0.1 + ROUND
+    gain.gain.setValueAtTime(0.0001, c.currentTime); gain.gain.setTargetAtTime((live().sound.menuVol / 100) * 0.7, c.currentTime, 0.5); src.connect(gain).connect(c.destination); src.start(0, 0.1)
+    song = { gain, stop: () => { gain.gain.cancelScheduledValues(c.currentTime); gain.gain.setTargetAtTime(0.0001, c.currentTime, 0.25); setTimeout(() => { src.stop(); gain.disconnect() }, 1400) } }
+  }, () => { asking = false })
+}
 // The sea: slow waves of filtered noise, with a few plucked notes picked at random from one calm scale.
 let sea: { gain: GainNode; stop: () => void } | null = null
 const SCALE = [196, 220, 261.6, 293.7, 349.2, 392, 440]
 function tide() {
-  const s = live().sound, want = music && s.music && s.musicVol > 0 && !!ctx && (typeof document === 'undefined' || document.visibilityState === 'visible')
+  menu()
+  const s = live().sound, want = place === 'match' && music && s.music && s.musicVol > 0 && !!ctx && (typeof document === 'undefined' || document.visibilityState === 'visible')
   if (!want) { sea?.stop(); sea = null; return }
   const c = ctx!, level = (s.musicVol / 100) * 0.5
   if (sea) { sea.gain.gain.setTargetAtTime(level, c.currentTime, 0.4); return }

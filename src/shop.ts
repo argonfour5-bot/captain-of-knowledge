@@ -19,7 +19,7 @@ const IDS: Record<Shelf, string> = {
   extra: 'a_shades a_rose b_monocle b_medal c_parrot c_cat s_week s_world s_phoenix',
   back: 'a_dawn a_palm b_stars b_waves c_aurora d_rays s_galaxy s_storm',
   flag: LANDS.map(f => `a_f${f.toLowerCase()}`).join(' '),
-  emote: 'hi laugh cry think a_love a_wow a_sleep b_angry b_cool b_clap c_king c_fire c_67 d_call a_wink a_shy b_star b_yay c_rich s_dance',
+  emote: 'hi laugh cry think a_love a_wow a_sleep b_angry b_cool b_clap c_king c_fire c_67 d_call a_wink a_shy b_star b_yay c_rich c_leap c_sky c_rain s_dance',
   tower: 'a_wood a_candy b_castle b_pharos c_ice c_rocket d_palace d_dragon s_sun',
   sail: 'a_stripes a_sun b_moon b_fish c_star d_goldsail',
   arrow: 'a_feather b_bolt b_bone c_comet d_trident s_shot',

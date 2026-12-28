@@ -20,6 +20,8 @@ export interface Profile { name: string; captain: number; oil: number; xp: numbe
   /** All scores added up, steps of the score road collected, lifetime counters, and achievement levels collected. */
   user?: string; cc?: string; ccAt: number
   /** Best match, best match with the whole world, wins in a row (now and best), days in a row (now, last day, best, prizes taken). */
+  /** Day of the last daily challenge that was paid. */
+  quiz: number
   best: number; bestw: number; run: number; runTop: number; days: number; dayAt: number; daysTop: number; dayGot: number
   sum: number; road: number; life: Life; ach: Partial<Record<Series['k'], number>> }
 export interface Change { oil?: number; xp?: number; games?: number; wins?: number; add?: Tally; day?: number; sum?: number; life?: Life }
@@ -32,7 +34,7 @@ const notes = (v: unknown): Note[] => (typeof v !== 'object' || !v ? [] : Object
 const keys = (v: unknown) => Object.keys(typeof v === 'object' && v ? v : {})
 const nums = (v: unknown, list: readonly string[]) => Object.fromEntries(list.map(k => [k, whole((v as Record<string, unknown> | undefined)?.[k])]))
 const str = (v: unknown, r: RegExp) => (typeof v === 'string' && r.test(v) ? v : undefined)
-const read = (v: Partial<Profile> & { note?: unknown; pal?: unknown }): Profile => ({ user: str(v.user, /^[a-z][a-z0-9_]{2,14}$/), cc: str(v.cc, /^[A-Z]{2}$/), ccAt: whole(v.ccAt), best: whole(v.best), bestw: whole(v.bestw), run: whole(v.run), runTop: whole(v.runTop), days: whole(v.days), dayAt: whole(v.dayAt), daysTop: whole(v.daysTop), dayGot: Math.min(DAYS.length, whole(v.dayGot)), sum: whole(v.sum), road: Math.min(ROAD.length, whole(v.road)), life: nums(v.life, LIFE), ach: nums(v.ach, SERIES.map(s => s.k)), day: whole(v.day), prog: str(v.prog, /^\d+:[\d,]+$/), task: [0, 1, 2, 3].map(i => whole((v.task as Record<number, unknown> | undefined)?.[i])), ref: str(v.ref, /^[A-Z0-9]{6}$/), from: str(v.from, /^[A-Z0-9]{6}$/), palIds: keys(v.pal), pals: keys(v.pal).length, used: keys(v.used), notes: notes(v.note), born: typeof v.born === 'string' && /^\d\d-\d\d$/.test(v.born) ? v.born : undefined, bday: v.bday, name: String(v.name ?? ''), captain: whole(v.captain) % 8, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), pic: safePic(v.pic), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
+const read = (v: Partial<Profile> & { note?: unknown; pal?: unknown }): Profile => ({ user: str(v.user, /^[a-z][a-z0-9_]{2,14}$/), cc: str(v.cc, /^[A-Z]{2}$/), ccAt: whole(v.ccAt), quiz: whole(v.quiz), best: whole(v.best), bestw: whole(v.bestw), run: whole(v.run), runTop: whole(v.runTop), days: whole(v.days), dayAt: whole(v.dayAt), daysTop: whole(v.daysTop), dayGot: Math.min(DAYS.length, whole(v.dayGot)), sum: whole(v.sum), road: Math.min(ROAD.length, whole(v.road)), life: nums(v.life, LIFE), ach: nums(v.ach, SERIES.map(s => s.k)), day: whole(v.day), prog: str(v.prog, /^\d+:[\d,]+$/), task: [0, 1, 2, 3].map(i => whole((v.task as Record<number, unknown> | undefined)?.[i])), ref: str(v.ref, /^[A-Z0-9]{6}$/), from: str(v.from, /^[A-Z0-9]{6}$/), palIds: keys(v.pal), pals: keys(v.pal).length, used: keys(v.used), notes: notes(v.note), born: typeof v.born === 'string' && /^\d\d-\d\d$/.test(v.born) ? v.born : undefined, bday: v.bday, name: String(v.name ?? ''), captain: whole(v.captain) % 8, oil: whole(v.oil), xp: whole(v.xp), games: whole(v.games), wins: whole(v.wins), at: whole(v.at), gift: v.gift, look: tidy(v.look), pic: safePic(v.pic), own: Object.keys(typeof v.own === 'object' && v.own ? v.own : {}).filter(known) })
 
 /** The owner may close an account for some days or for ever (until = 0). */
 export interface Ban { until: number; why: string }
@@ -46,7 +48,7 @@ async function open(first: Change & { name: string; captain: number }): Promise<
     const s = await get(mine()); if (s.exists()) return read(s.val())
     const games = Math.min(300, whole(first.games)), name = clean(first.name || u.displayName || '').slice(0, 14).trim() || `قبطان ${100 + Math.floor(Math.random() * 900)}`
     const p = { name, captain: first.captain, oil: live().rules.welcome, xp: Math.min(3000, whole(first.xp)), games, wins: Math.min(games, whole(first.wins)) }
-    await update(mine(), { ...p, at: serverTimestamp() }); return { ...p, at: Date.now(), look: '', own: [], notes: [], task: [0, 0, 0, 0], pals: 0, palIds: [], used: [], ccAt: 0, best: 0, bestw: 0, run: 0, runTop: 0, days: 0, dayAt: 0, daysTop: 0, dayGot: 0, sum: 0, road: 0, life: {}, ach: {} }
+    await update(mine(), { ...p, at: serverTimestamp() }); return { ...p, at: Date.now(), look: '', own: [], notes: [], task: [0, 0, 0, 0], pals: 0, palIds: [], used: [], ccAt: 0, quiz: 0, best: 0, bestw: 0, run: 0, runTop: 0, days: 0, dayAt: 0, daysTop: 0, dayGot: 0, sum: 0, road: 0, life: {}, ach: {} }
   })
 }
 type First = Parameters<typeof open>[0]
@@ -79,6 +81,8 @@ export const claimGoal = (k: GoalKey) => line(async () => {
   await update(mine(), { ...(x ? { [`ach/${k}`]: x.level + 1, goal: k } : day ? { dayGot: p.dayGot + 1 } : { road: p.road + 1 }), oil: increment(n), at: serverTimestamp(), ...(own !== p.own ? { [`own/${item}`]: true } : {}) })
   return { ...p, oil: p.oil + n, own, ...(x ? { ach: { ...p.ach, [k]: x.level + 1 } } : day ? { dayGot: p.dayGot + 1 } : { road: p.road + 1 }) }
 })
+/** Pays the challenge of the day. The server lets each account take it once a day. */
+export const payQuiz = (day: number, n: number) => line(async () => { const p = read((await get(mine())).val()); if (p.quiz >= day) return p; await update(mine(), { oil: increment(n), quiz: day, at: serverTimestamp() }); return { ...p, oil: p.oil + n, quiz: day } })
 /** Counts today in the row of days. Does nothing the second time on one day. */
 export const touch = () => line(async () => {
   const p = read((await get(mine())).val()), D = today(); if (p.dayAt >= D) return p

@@ -19,6 +19,7 @@ export const ArrowIn = ({ c, i, look }: { c: number; i: number; look?: string })
 /** Number answers land on a ship's compass: the closer the guess, the closer the arrow is to the lamp in the middle. */
 export function Dial({ m, ph, fmt }: { m: Board; ph: Extract<Phase, { k: 'est' }>; fmt: (n: number) => string }) {
   const P = m.state.players, ans = ph.q.answer!, shots = ph.order!.filter(p => ph.replies![p].value !== null)
+  const many = P.length > 4
   const far = Math.max(1, ...shots.map(p => Math.abs(ph.replies![p].value! - ans)))
   useEffect(() => { const a = shots.map((_, i) => setTimeout(() => play('arrow'), 250 + (shots.length - 1 - i) * 550)); return () => a.forEach(clearTimeout) }, [])
   return <div className="dialbox">
@@ -28,8 +29,8 @@ export function Dial({ m, ph, fmt }: { m: Board; ph: Extract<Phase, { k: 'est' }
       {[0, 45, 90, 135, 180, 225, 270, 315].map(a => <path key={a} d={a % 90 ? 'M0-62L6-9H-6Z' : 'M0-94L9-9H-9Z'} transform={`rotate(${a})`} fill="#EAF4F1" opacity={a % 90 ? 0.12 : 0.2} />)}
       <circle className="lamp" r="15" fill="#FFE9A8" /><circle r="7" fill="#FFC45C" stroke="#8A5A12" strokeWidth="2" />
       {shots.map((p, i) => {
-        const d = Math.abs(ph.replies![p].value! - ans), r = d === 0 ? 0 : 20 + 84 * Math.sqrt(d / far), a = [-32, 212, 148, 32][p]
-        return <g key={p} transform={`rotate(${a}) translate(${r} 0)`}><g className="shot" style={{ animationDelay: `${0.1 + (shots.length - 1 - i) * 0.55}s` }}><Arrow c={P[p].captain} look={P[p].look} /></g></g>
+        const d = Math.abs(ph.replies![p].value! - ans), r = d === 0 ? 0 : 20 + (many ? 76 : 84) * Math.sqrt(d / far), a = [-32, 212, 148, 32, 0, 180, -64, 116][p]
+        return <g key={p} transform={`rotate(${a}) translate(${r} 0)`}><g className="shot" style={{ animationDelay: `${0.1 + (shots.length - 1 - i) * 0.55}s` }}><g transform={many ? 'scale(.65)' : undefined}><Arrow c={P[p].captain} look={P[p].look} /></g></g></g>
       })}
     </svg>
     <p className="ans"><small>{t('rightIs')}</small>{fmt(ans)} <small>{ph.q.unit}</small></p>
