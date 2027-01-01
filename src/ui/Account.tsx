@@ -20,17 +20,19 @@ const errOf = (e: unknown): Key | null => {
   if (/popup-closed|cancell?ed/i.test(c)) return null
   return /popup-blocked/.test(c) ? 'tapAgain' : /CREDENTIAL_NOT/.test(c) ? 'noGoogle' : /unauthorized-domain|operation-not/.test(c) ? 'loginOff' : /email-already/.test(c) ? 'mailUsed' : /weak-password/.test(c) ? 'weak' : /invalid-email/.test(c) ? 'badMail' : /credential|wrong-password|user-not-found/.test(c) ? 'badLogin' : /too-many/.test(c) ? 'tooMany' : 'netFail'
 }
+/** The real cause in a few letters, so a photo of the screen is enough to find a fault. */
+const whyOf = (e: unknown) => String((e as { code?: string })?.code || (e as Error)?.message || '').replace(/[^\w .:/[\]-]/g, '').slice(0, 70)
 /** Sign in. Google on the web; mail and password everywhere, because Google refuses its window inside apps. */
 export function SignIn({ first, done, guest, back }: { first: First; done: (p: Profile) => void; guest?: () => void; back?: () => void }) {
-  const [api, setApi] = useState<Api | null>(null), [mail, setMail] = useState(''), [pass, setPass] = useState(''), [make, setMake] = useState(false), [err, setErr] = useState<Key | null>(null), [note, setNote] = useState<Key | null>(null), [busy, setBusy] = useState(true)
-  const load = () => { setBusy(true); setErr(null); import('../net/account').then(async a => { setApi(a); const p = await a.current(first, true); if (p) done(p) }).catch(e => setErr(e?.message === 'banned' ? 'errBanned' : 'netFail')).finally(() => setBusy(false)) }
+  const [api, setApi] = useState<Api | null>(null), [mail, setMail] = useState(''), [pass, setPass] = useState(''), [make, setMake] = useState(false), [err, setErr] = useState<Key | null>(null), [note, setNote] = useState<Key | null>(null), [busy, setBusy] = useState(true), [why, setWhy] = useState('')
+  const load = () => { setBusy(true); setErr(null); import('../net/account').then(async a => { setApi(a); const p = await a.current(first, true); if (p) done(p) }).catch(e => { setWhy(whyOf(e)); setErr(e?.message === 'banned' ? 'errBanned' : 'netFail') }).finally(() => setBusy(false)) }
   useEffect(load, [])
-  const run = async (f: () => Promise<Profile>) => { wake(); setBusy(true); setErr(null); setNote(null); try { done(await f()) } catch (e) { setErr((e as Error)?.message === 'banned' ? 'errBanned' : errOf(e)) } setBusy(false) }
-  const forgot = async () => { if (!mail) return setErr('badMail'); setErr(null); try { await api!.reset(mail.trim()) } catch (e) { const k = errOf(e); if (k !== 'badLogin') return setErr(k) } setNote('resetSent') }
+  const run = async (f: () => Promise<Profile>) => { wake(); setBusy(true); setErr(null); setNote(null); try { done(await f()) } catch (e) { setWhy(whyOf(e)); setErr((e as Error)?.message === 'banned' ? 'errBanned' : errOf(e)) } setBusy(false) }
+  const forgot = async () => { if (!mail) return setErr('badMail'); setErr(null); try { await api!.reset(mail.trim()) } catch (e) { const k = errOf(e); if (k !== 'badLogin') { setWhy(whyOf(e)); return setErr(k) } } setNote('resetSent') }
   return <main className="room sign"><header><h1>{t('title')}</h1>{back && <button className="ghost" onClick={back}>{t('menu')}</button>}</header>
     <div className="faces" aria-hidden="true">{[0, 1, 2, 3].map(c => <Captain key={c} c={c} />)}</div>
     <h2>{t('signTitle')}</h2><p>{t('signNote')}</p>
-    {err && <p className="oops" role="alert">{t(err)}</p>}{note && <p className="cta" role="status">{t(note)}</p>}
+    {err && <p className="oops" role="alert">{t(err)}{err === 'netFail' && why && <><br /><small dir="ltr">{why}</small></>}</p>}{note && <p className="cta" role="status">{t(note)}</p>}
     {!api && !busy && <button className="big" onClick={load}>{t('retry')}</button>}
     {canGoogle() && <button className="big" disabled={busy || !api} onClick={() => run(() => api!.google(first))}>{t(busy && !api ? 'connecting' : 'google')}</button>}
     <details open={!canGoogle()}><summary>{t('byMail')}</summary><form className="login" onSubmit={e => { e.preventDefault(); void run(() => api!.email(first, mail.trim(), pass, make)) }}>
