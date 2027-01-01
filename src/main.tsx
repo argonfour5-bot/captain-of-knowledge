@@ -7,4 +7,7 @@ import '@fontsource/lalezar/arabic-400.css'
 import '@fontsource/lalezar/latin-400.css'
 import './styles.css'
 import { App } from './ui/App'
-createRoot(document.getElementById('root')!).render(<App />)
+import { inApp, movedTo } from './ui/native'
+const to = movedTo(location, inApp())
+if (to) location.replace(to)
+else createRoot(document.getElementById('root')!).render(<App />)
