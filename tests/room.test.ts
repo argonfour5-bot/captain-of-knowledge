@@ -4,7 +4,7 @@ import type { Link } from '../src/net/link'
 import { seeded } from '../src/engine/rng'
 import { BANK } from '../src/questions/ar'
 import type { Clock } from '../src/engine/types'
-import { setLive } from '../src/live'
+import { applyRules, setLive } from '../src/live'
 
 // Time runs 400 times faster, and messages are copied as JSON, as on a real line.
 const fast: Clock = { now: () => performance.now() * 400, sleep: ms => new Promise(r => setTimeout(r, ms / 400)) }
@@ -29,6 +29,7 @@ const play = (r: { req: any; skip(): void; board: any }) => setInterval(() => {
 const key = (n: number) => `key-for-the-test-player-${n}`
 const host = () => new HostRoom({ name: 'A', captain: 0 }, () => BANK, seeded(4), fast, () => {})
 
+const PIC = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEB'
 describe('friends room', () => {
   it('three phones finish a match and see the same result; no answer leaks', async () => {
     const h = host(); let leak = false, asks = 0
@@ -64,5 +65,13 @@ describe('friends room', () => {
       expect(h.seats.length).toBe(seats); expect(new Set(h.seats.map(s => s.captain)).size).toBe(seats); h.setSize(20); expect(h.size).toBe(seats); h.close(); g.forEach(x => x.close())
     }
     setLive({})
+  })
+  it('a friend asks for another match, the photos of all captains arrive, and a quick room says so', async () => {
+    const h = host(), w = wire(h), b = new GuestRoom({ name: 'b', captain: 6, pic: PIC }, key(1), w.dial, fast, () => {}, 5); await new Promise(r => setTimeout(r, 30))
+    expect(Object.keys(b.pics)).toEqual(['6']); h.setQuick(true); await new Promise(r => setTimeout(r, 10)); expect(b.quick).toBe(true)
+    b.again(); await new Promise(r => setTimeout(r, 10)); expect(h.seats[1].again).toBe(false)
+    const run = h.start(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']); await new Promise(r => setTimeout(r, 20)); b.again(); await new Promise(r => setTimeout(r, 10)); expect(h.seats[1].again).toBe(false)
+    h.board!.stop(); await run; h.board!.state.phase = { k: 'end' }; b.again(); await new Promise(r => setTimeout(r, 10)); expect(h.seats[1].again).toBe(true); expect(b.seats[1].again).toBe(true)
+    void h.start(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']); expect(h.seats[1].again).toBe(false); h.close(); b.close(); applyRules()
   })
 })
